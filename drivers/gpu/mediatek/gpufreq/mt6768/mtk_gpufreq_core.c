@@ -24,6 +24,8 @@
 #include <linux/of_address.h>
 #include <linux/uaccess.h>
 #include <linux/random.h>
+#include <linux/kobject.h>
+#include <linux/sysfs.h>
 #include <linux/seq_file.h>
 
 #include "mtk_gpufreq.h"
@@ -1580,6 +1582,109 @@ static int __mt_gpufreq_create_procfs(void)
 }
 #endif  /* ifdef CONFIG_PROC_FS */
 
+/*
+ * SYSFS : /sys/kernel/gpu
+ *
+ * The only clock interface this driver had was /proc/gpufreq, which is root
+ * owned and blocked for ordinary apps by SELinux. The device's own sepolicy
+ * already labels /sys/kernel/gpu/gpu_min_clock and gpu_max_clock as
+ * vendor_sysfs_gpu, so expose the clocks here, world readable (0444).
+ */
+static struct kobject *g_gpufreq_gpu_kobj;
+
+static ssize_t gpu_freq_show(struct kobject *kobj,
+			     struct kobj_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%u\n", mt_gpufreq_get_cur_freq() / 1000);
+}
+
+static ssize_t gpu_cur_freq_show(struct kobject *kobj,
+				 struct kobj_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%u\n", mt_gpufreq_get_cur_freq());
+}
+
+static ssize_t gpu_max_clock_show(struct kobject *kobj,
+				  struct kobj_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%u\n", mt_gpufreq_get_freq_by_idx(0) / 1000);
+}
+
+static ssize_t gpu_min_clock_show(struct kobject *kobj,
+				  struct kobj_attribute *attr, char *buf)
+{
+	unsigned int num = mt_gpufreq_get_dvfs_table_num();
+
+	if (num == 0)
+		return sprintf(buf, "0\n");
+
+	return sprintf(buf, "%u\n", mt_gpufreq_get_freq_by_idx(num - 1) / 1000);
+}
+
+static ssize_t gpu_available_frequencies_show(struct kobject *kobj,
+					      struct kobj_attribute *attr,
+					      char *buf)
+{
+	unsigned int i, num = mt_gpufreq_get_dvfs_table_num();
+	int len = 0;
+
+	for (i = 0; i < num && len < (PAGE_SIZE - 16); i++)
+		len += sprintf(buf + len, "%u ", mt_gpufreq_get_freq_by_idx(i) / 1000);
+
+	if (len)
+		buf[len - 1] = '\n';
+
+	return len;
+}
+
+static struct kobj_attribute gpu_freq_attr =
+	__ATTR(gpu_freq, 0444, gpu_freq_show, NULL);
+static struct kobj_attribute gpu_cur_freq_attr =
+	__ATTR(gpu_cur_freq, 0444, gpu_cur_freq_show, NULL);
+static struct kobj_attribute gpu_max_clock_attr =
+	__ATTR(gpu_max_clock, 0444, gpu_max_clock_show, NULL);
+static struct kobj_attribute gpu_min_clock_attr =
+	__ATTR(gpu_min_clock, 0444, gpu_min_clock_show, NULL);
+static struct kobj_attribute gpu_available_frequencies_attr =
+	__ATTR(gpu_available_frequencies, 0444, gpu_available_frequencies_show, NULL);
+
+static struct attribute *g_gpufreq_gpu_attrs[] = {
+	&gpu_freq_attr.attr,
+	&gpu_cur_freq_attr.attr,
+	&gpu_max_clock_attr.attr,
+	&gpu_min_clock_attr.attr,
+	&gpu_available_frequencies_attr.attr,
+	NULL,
+};
+
+static struct attribute_group g_gpufreq_gpu_attr_group = {
+	.attrs = g_gpufreq_gpu_attrs,
+};
+
+static void __mt_gpufreq_create_sysfs(void)
+{
+	g_gpufreq_gpu_kobj = kobject_create_and_add("gpu", kernel_kobj);
+	if (!g_gpufreq_gpu_kobj) {
+		gpufreq_pr_err("@%s: fail to create /sys/kernel/gpu\n", __func__);
+		return;
+	}
+
+	if (sysfs_create_group(g_gpufreq_gpu_kobj, &g_gpufreq_gpu_attr_group)) {
+		gpufreq_pr_err("@%s: fail to create /sys/kernel/gpu files\n", __func__);
+		kobject_put(g_gpufreq_gpu_kobj);
+		g_gpufreq_gpu_kobj = NULL;
+	}
+}
+
+static void __mt_gpufreq_remove_sysfs(void)
+{
+	if (g_gpufreq_gpu_kobj) {
+		sysfs_remove_group(g_gpufreq_gpu_kobj, &g_gpufreq_gpu_attr_group);
+		kobject_put(g_gpufreq_gpu_kobj);
+		g_gpufreq_gpu_kobj = NULL;
+	}
+}
+
 /**
  * ===============================================
  * SECTION : Local functions definition
@@ -3017,6 +3122,8 @@ static int __init __mt_gpufreq_init(void)
 		goto out;
 #endif /* ifdef CONFIG_PROC_FS */
 
+	__mt_gpufreq_create_sysfs();
+
 	/* register platform driver */
 	ret = platform_driver_register(&g_gpufreq_pdrv);
 	if (ret)
@@ -3036,6 +3143,7 @@ out:
  */
 static void __exit __mt_gpufreq_exit(void)
 {
+	__mt_gpufreq_remove_sysfs();
 	platform_driver_unregister(&g_gpufreq_pdrv);
 }
 
