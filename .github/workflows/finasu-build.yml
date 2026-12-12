@@ -7,8 +7,11 @@ name: finasu-build
 #   - no SUSFS patch at all (no uname spoof, cmdline spoof, path/mount/kstat hiding,
 #     open redirect)
 #   - CONFIG_NOMOUNT=n, so the VFS path-redirection subsystem is not compiled in
-#   - FinaSU's runtime hiding features (selinux_hide, avc_spoof, uts_view,
-#     mount_view_filter) default to off in the driver and are not enabled here
+#   - FinaSU's runtime hiding features are off by default and not enabled here:
+#     selinux_hide, avc_spoof, uts_view, mount_view_filter, sulog, adb_root
+#   - kernel_umount, the one that ships enabled in their source, is flipped to
+#     disabled in this build (one-line, disable-only) because it unmounts module
+#     paths out of app processes, which is module hiding
 # Ordinary root permission management only.
 
 on:
@@ -89,9 +92,29 @@ jobs:
           cd FinaSU
           git rev-parse HEAD
           git log -1 --format='%H %ci %s'
-          echo "--- FinaSU hiding features are runtime-gated; their defaults in source:"
-          grep -n 'ksu_selinux_hide_enabled' kernel/feature/selinux_hide.c | head -3
-          grep -n 'avc_spoof_enabled' kernel/feature/avc_spoof.c | head -3
+
+      - name: Disable the module-hiding default, change nothing else
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/FinaSU"
+          F=kernel/feature/kernel_umount.c
+          BEFORE='static bool ksu_kernel_umount_enabled = true;'
+          AFTER='static bool ksu_kernel_umount_enabled = false;'
+          test "$(grep -c "$BEFORE" "$F")" = "1" || { echo "expected exactly one kernel_umount initializer"; grep -n 'ksu_kernel_umount_enabled' "$F"; exit 1; }
+          cp "$F" /tmp/kernel_umount.c.orig
+          sed -i "s|$BEFORE|$AFTER|" "$F"
+          test "$(grep -c "$AFTER" "$F")" = "1" || { echo "disable patch did not land"; exit 1; }
+          diff -u /tmp/kernel_umount.c.orig "$F" || true
+          echo "--- concealment defaults in the source as it will be compiled:"
+          grep -n 'ksu_kernel_umount_enabled = ' "$F" | head -2
+          grep -n 'ksu_selinux_hide_enabled' kernel/feature/selinux_hide.c | head -1
+          grep -n 'static bool avc_spoof_enabled' kernel/feature/avc_spoof.c | head -1
+          grep -n 'static bool ksu_mvf_enabled' kernel/feature/mount_view_filter.c | head -1
+          grep -n 'static bool feature_enabled' kernel/feature/uts_view.c | head -1
+          grep -n 'ksu_sulog_enabled' kernel/feature/sulog.c | head -1
+          grep -n 'DEFINE_STATIC_KEY_FALSE(ksu_adb_root)' kernel/feature/adb_root.c | head -1
+          echo "--- the only intentional source change in this build is the kernel_umount default"
+          git diff --stat || true
 
       - name: Wire the FinaSU driver into the tree
         run: |
@@ -155,12 +178,15 @@ jobs:
             KSU_EXPECTED_HASH=${KSU_CERT_HASH} \
             V=0 2>&1 | tee out/build.log
 
-      - name: Verify the Image
+      - name: Verify the Image and the compiled defaults
         run: |
           set -euo pipefail
           IMG="out/arch/${ARCH}/boot/Image"
           test -f "$IMG"
           strings -a "$IMG" | grep -m1 'Linux version'
+          echo "--- the disable patch is what got compiled:"
+          grep -m1 'kernel_umount.c' out/build.log
+          grep -n 'ksu_kernel_umount_enabled = false;' FinaSU/kernel/feature/kernel_umount.c
           echo "--- driver markers:"
           strings -a "$IMG" | grep -m3 -i 'kernelsu' || { echo "no KernelSU-family strings in the Image"; exit 1; }
           echo "--- manager signature pinned in the build log:"
