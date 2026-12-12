@@ -1,8 +1,14 @@
 name: finasu-build
 
-# Separate experiment: the same device tree and the same OC / memory / zram tuning
-# as tune2, but with FinaSU's own driver instead of BakaSU's, and with no SUSFS
-# patch at all (no root hiding, no uname spoof, no cmdline spoof, no open redirect).
+# Separate experiment: the same device tree and the same tuning as the build Yassen
+# is running (commit 670ac83e: BBR, fq/fq_codel, MTK touch boost, CPU/GPU overclock,
+# memory defaults, proactive compaction), but with FinaSU's own driver instead of
+# BakaSU's, and with every concealment path left out or switched off:
+#   - no SUSFS patch at all (no uname spoof, cmdline spoof, path/mount/kstat hiding,
+#     open redirect)
+#   - CONFIG_NOMOUNT=n, so the VFS path-redirection subsystem is not compiled in
+#   - FinaSU's runtime hiding features (selinux_hide, avc_spoof, uts_view,
+#     mount_view_filter) default to off in the driver and are not enabled here
 # Ordinary root permission management only.
 
 on:
@@ -58,16 +64,22 @@ jobs:
           tar -xzf /tmp/clang.tar.gz -C "$CLANG_DIR"
           echo "$CLANG_DIR/bin" >> $GITHUB_PATH
 
-      - name: Report the tree state
+      - name: Report the tree state and the tuning it carries
         run: |
           set -euo pipefail
           git rev-parse HEAD
           git log -1 --format='%H %ci %s'
-          test -f drivers/misc/mediatek/base/power/cpufreq_v1/src/mach/mt6768/mtk_cpufreq_opp_table.h
+          echo "--- overclock tables:"
           grep -n 'CPU_DVFS_FREQ0_LL_6768' drivers/misc/mediatek/base/power/cpufreq_v1/src/mach/mt6768/mtk_cpufreq_opp_table.h
+          grep -n 'CPU_DVFS_FREQ0_L_6768' drivers/misc/mediatek/base/power/cpufreq_v1/src/mach/mt6768/mtk_cpufreq_opp_table.h
           grep -n 'SEG_GPU_DVFS_FREQ0' drivers/gpu/mediatek/gpufreq/mt6768/mtk_gpufreq_core.h
+          echo "--- memory tuning:"
           grep -n 'watermark_scale_factor' mm/page_alloc.c
           grep -n 'compaction_proactiveness' mm/compaction.c
+          echo "--- defconfig network and touch boost lines:"
+          grep -nE 'BBR|FQ_CODEL|NET_SCH_FQ|PERFMGR_TOUCH_BOOST|DEFAULT_TCP_CONG|DEFAULT_BBR' arch/arm64/configs/${DEFCONFIG}
+          echo "--- nomount subsystem present in tree but must stay uncompiled:"
+          grep -n 'NOMOUNT' fs/Kconfig fs/Makefile
 
       - name: Fetch FinaSU (pinned tag)
         run: |
@@ -77,6 +89,9 @@ jobs:
           cd FinaSU
           git rev-parse HEAD
           git log -1 --format='%H %ci %s'
+          echo "--- FinaSU hiding features are runtime-gated; their defaults in source:"
+          grep -n 'ksu_selinux_hide_enabled' kernel/feature/selinux_hide.c | head -3
+          grep -n 'avc_spoof_enabled' kernel/feature/avc_spoof.c | head -3
 
       - name: Wire the FinaSU driver into the tree
         run: |
@@ -104,17 +119,24 @@ jobs:
           for c in SUS_PATH SUS_MOUNT SUS_KSTAT SPOOF_UNAME ENABLE_LOG HIDE_KSU_SUSFS_SYMBOLS SPOOF_CMDLINE_OR_BOOTCONFIG OPEN_REDIRECT SUS_MAP; do
             scripts/config --file out/.config -d "KSU_SUSFS_$c"
           done
+          scripts/config --file out/.config -d NOMOUNT
           scripts/config --file out/.config --set-val LOG_BUF_SHIFT 19
           make O=out ARCH=${ARCH} olddefconfig
-          echo "--- KSU configuration that landed:"
-          grep -E '^CONFIG_(KSU|KPROBES|EXT4_FS|KALLSYMS|LOG_BUF_SHIFT)' out/.config || true
+          echo "--- configuration that landed:"
+          grep -E '^CONFIG_(KSU|KPROBES|EXT4_FS|KALLSYMS|LOG_BUF_SHIFT|NOMOUNT|TCP_CONG_BBR|NET_SCH_FQ|NET_SCH_FQ_CODEL|MTK_PERFMGR_TOUCH_BOOST|DEFAULT_TCP_CONG)' out/.config || true
           grep -q '^CONFIG_KSU=y' out/.config || { echo "CONFIG_KSU did not stick"; exit 1; }
           grep -q '^CONFIG_KSU_HOOK_TRACEPOINT=y' out/.config || { echo "tracepoint backend did not stick"; exit 1; }
           grep -q '^CONFIG_KPROBES=y' out/.config || { echo "KPROBES missing"; exit 1; }
           grep -q '^CONFIG_EXT4_FS=y' out/.config || { echo "EXT4_FS missing"; exit 1; }
+          grep -q '^CONFIG_TCP_CONG_BBR=y' out/.config || { echo "BBR missing, the running build has it"; exit 1; }
+          grep -q '^CONFIG_NET_SCH_FQ=y' out/.config || { echo "fq missing, the running build has it"; exit 1; }
+          grep -q '^CONFIG_NET_SCH_FQ_CODEL=y' out/.config || { echo "fq_codel missing, the running build has it"; exit 1; }
+          grep -q '^CONFIG_MTK_PERFMGR_TOUCH_BOOST=y' out/.config || { echo "touch boost missing, the running build has it"; exit 1; }
+          grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"' out/.config || { echo "BBR is not the default congestion control"; exit 1; }
+          if grep -q '^CONFIG_NOMOUNT=y' out/.config; then echo "NoMount must not be compiled in this build"; exit 1; fi
           if grep -q '^CONFIG_KSU_SUSFS=y' out/.config; then echo "SUSFS must not be enabled in this build"; exit 1; fi
           if grep -q '^CONFIG_KSU_HOOK_SUSFS_INLINE=y' out/.config; then echo "SUSFS inline hook must not be enabled"; exit 1; fi
-          echo "no SUSFS, no concealment: confirmed in .config"
+          echo "tuning present, concealment off: confirmed in .config"
 
       - name: Compile kernel
         run: |
@@ -139,14 +161,16 @@ jobs:
           IMG="out/arch/${ARCH}/boot/Image"
           test -f "$IMG"
           strings -a "$IMG" | grep -m1 'Linux version'
-          echo "--- FinaSU driver markers:"
+          echo "--- driver markers:"
           strings -a "$IMG" | grep -m3 -i 'kernelsu' || { echo "no KernelSU-family strings in the Image"; exit 1; }
-          strings -a "$IMG" | grep -m2 -i 'finasu' || true
+          echo "--- manager signature pinned in the build log:"
+          grep -E 'Manager signature (size|hash)' out/build.log | tail -4
           echo "--- concealment must be absent:"
           if strings -a "$IMG" | grep -qi 'susfs'; then echo "SUSFS strings found in the Image"; exit 1; fi
-          echo "no susfs strings in the Image"
-          echo "--- tuning must be intact:"
-          grep -c 'CPU_DVFS_FREQ0_LL_6768' drivers/misc/mediatek/base/power/cpufreq_v1/src/mach/mt6768/mtk_cpufreq_opp_table.h
+          if strings -a "$IMG" | grep -qi 'hijacked VFS ops'; then echo "NoMount code found in the Image"; exit 1; fi
+          if strings -a "$IMG" | grep -qi 'really_a_filesystem_and_am_NOT_a_driver'; then echo "NoMount fake fs type found in the Image"; exit 1; fi
+          echo "no susfs strings, no nomount strings in the Image"
+          echo "--- tuning intact:"
           grep -m1 'SEG_GPU_DVFS_FREQ0' drivers/gpu/mediatek/gpufreq/mt6768/mtk_gpufreq_core.h
 
       - name: Package with AnyKernel3
