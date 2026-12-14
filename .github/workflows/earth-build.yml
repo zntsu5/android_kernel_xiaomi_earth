@@ -19,7 +19,7 @@ on:
       bakasu_commit:
         description: "BakaSU commit"
         type: string
-        default: "dca70aefe5dc9e3abc09f2998ac643ffc83fd60f"
+        default: "ee6f4c6d95aceb355856382e933b796e32df47d1"
 
 env:
   ARCH: arm64
