@@ -203,7 +203,6 @@ jobs:
           # built from parts instead of letting setlocalversion append -g<sha>-dirty
           KERNEL_TAG="${KERNEL_TAG}-lto-g$(git rev-parse --short=7 HEAD)"
           echo "KERNEL_TAG=$KERNEL_TAG" >> $GITHUB_ENV
-          echo "release: $(make -s O=out ARCH=${ARCH} CC=clang LD=ld.lld LOCALVERSION="$KERNEL_TAG" kernelrelease)"
           grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT|DEFAULT_FQ_CODEL|LTO|THINLTO|WIREGUARD)' out/.config
 
       - name: Compile kernel
