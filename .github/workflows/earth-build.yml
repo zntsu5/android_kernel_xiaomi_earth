@@ -43,9 +43,9 @@ env:
   CLANG_DIR: /home/runner/toolchain/clang
   AK3_REPO: https://github.com/osm0sis/AnyKernel3.git
   AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
-  AK3_CONF: https://raw.githubusercontent.com/zntsu5/android_kernel_xiaomi_earth/lineage-23.2/ak3/anykernel.sh
+  AK3_CONF: https://raw.githubusercontent.com/zntsu5/android_kernel_xiaomi_earth/tune2-build/ak3/anykernel.sh
   BAKA_REPO: https://github.com/Baka-SU/BakaSU
-  PATCH_URL: https://raw.githubusercontent.com/zntsu5/android_kernel_xiaomi_earth/lineage-23.2/patches/susfs-2.4.0-inline-devs.patch
+  PATCH_URL: https://raw.githubusercontent.com/zntsu5/android_kernel_xiaomi_earth/tune2-build/patches/susfs-2.4.0-inline-devs.patch
 
 jobs:
   build:
@@ -118,6 +118,12 @@ jobs:
             exit 1
           fi
           test -f fs/susfs.c && test -f include/linux/susfs.h && test -f include/linux/susfs_def.h
+          # the old 14 Nov patch has no Makefile hunk, so it never exported the
+          # kallsyms flags; refuse to build something that silently lost that
+          grep -q '^+export CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS' /tmp/susfs-devs.patch || {
+            echo "the downloaded patch is stale, it does not wire the kallsyms export"
+            exit 1
+          }
           grep -m1 'SUSFS_VERSION' include/linux/susfs.h
           grep -c 'ksu_handle' fs/exec.c fs/open.c fs/stat.c fs/read_write.c kernel/reboot.c
 
