@@ -12,8 +12,12 @@ name: earth-build
 # - DEBUG_INFO is dropped: it never reaches Image and only slows the build down.
 # - KALLSYMS_BASE_RELATIVE is on so the (now much bigger) KALLSYMS_ALL table keeps
 #   relative entries; DEFAULT_FQ_CODEL replaces pfifo_fast as the default qdisc.
-# - LOCALVERSION carries the SUSFS and KSU versions, so `uname -r` tells you what
-#   is actually flashed: -susfs2.4.0-ksu35308.
+# - LOCALVERSION carries the SUSFS and KSU versions plus the commit, so `uname -r`
+#   tells you what is actually flashed: -susfs2.4.0-ksu35308-lto-g2d04433.
+#   LOCALVERSION_AUTO is off because setlocalversion would append -g<sha>-dirty
+#   and push the release string past the 64 character limit.
+# - ThinLTO is on (clang + ld.lld only) and WireGuard is already selected by the
+#   MediaTek base config, so the config assertions keep both honest.
 # - The verify step fails if the kallsyms symbol-hide pass stops running again.
 
 on:
@@ -150,7 +154,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          make O=out ARCH=${ARCH} ${DEFCONFIG}
+          # kconfig only reports CC_IS_CLANG/LD_IS_LLD when the probe compiler is
+          # the real one, and LTO_CLANG depends on both
+          make O=out ARCH=${ARCH} CC=clang LD=ld.lld ${DEFCONFIG}
           scripts/config --file out/.config -e KSU
           scripts/config --file out/.config -e KALLSYMS
           scripts/config --file out/.config -e KALLSYMS_ALL
@@ -158,6 +164,10 @@ jobs:
           scripts/config --file out/.config -e NET_SCH_DEFAULT
           scripts/config --file out/.config -e DEFAULT_FQ_CODEL
           scripts/config --file out/.config -d DEBUG_INFO
+          scripts/config --file out/.config -e LTO_CLANG
+          scripts/config --file out/.config -e THINLTO
+          scripts/config --file out/.config -e WIREGUARD
+          scripts/config --file out/.config -d LOCALVERSION_AUTO
           scripts/config --file out/.config -d KSU_TRACEPOINT_HOOK
           scripts/config --file out/.config -d KSU_MANUAL_HOOK
           scripts/config --file out/.config -e KSU_SUSFS
@@ -177,7 +187,7 @@ jobs:
           else
             echo "symbol is NOT defined by BakaSU (dca70aef); it lives only in the developer's own KernelSU"
           fi
-          make O=out ARCH=${ARCH} olddefconfig
+          make O=out ARCH=${ARCH} CC=clang LD=ld.lld olddefconfig
           grep -q '^CONFIG_KSU=y' out/.config || { echo "CONFIG_KSU did not stick"; exit 1; }
           grep -q '^CONFIG_KSU_SUSFS=y' out/.config || { echo "SUSFS did not stick"; exit 1; }
           grep -q '^CONFIG_KSU_SUSFS_SUS_PATH=y' out/.config || { echo "SUSFS sub-option did not stick"; exit 1; }
@@ -185,7 +195,16 @@ jobs:
           grep -q '^CONFIG_NET_SCH_DEFAULT=y' out/.config || { echo "NET_SCH_DEFAULT did not stick"; exit 1; }
           grep -q '^CONFIG_DEFAULT_FQ_CODEL=y' out/.config || { echo "DEFAULT_FQ_CODEL did not stick"; exit 1; }
           grep -q '^# CONFIG_DEBUG_INFO is not set' out/.config || { echo "DEBUG_INFO is still on"; exit 1; }
-          grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT|DEFAULT_FQ_CODEL)' out/.config
+          grep -q '^CONFIG_LTO_CLANG=y' out/.config || { echo "LTO_CLANG did not stick"; exit 1; }
+          grep -q '^CONFIG_THINLTO=y' out/.config || { echo "THINLTO did not stick"; exit 1; }
+          grep -q '^CONFIG_WIREGUARD=y' out/.config || { echo "WIREGUARD did not stick"; exit 1; }
+          grep -q '^# CONFIG_LOCALVERSION_AUTO is not set' out/.config || { echo "LOCALVERSION_AUTO is still on"; exit 1; }
+          # the release string is capped at 64 characters, so the local version is
+          # built from parts instead of letting setlocalversion append -g<sha>-dirty
+          KERNEL_TAG="${KERNEL_TAG}-lto-g$(git rev-parse --short=7 HEAD)"
+          echo "KERNEL_TAG=$KERNEL_TAG" >> $GITHUB_ENV
+          echo "release: $(make -s O=out ARCH=${ARCH} CC=clang LD=ld.lld LOCALVERSION="$KERNEL_TAG" kernelrelease)"
+          grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT|DEFAULT_FQ_CODEL|LTO|THINLTO|WIREGUARD)' out/.config
 
       - name: Compile kernel
         run: |
@@ -211,6 +230,7 @@ jobs:
           grep -m1 'Linux version' /tmp/image.strings
           grep -m1 -F -- "$KERNEL_TAG" /tmp/image.strings || { echo "LOCALVERSION did not reach the Image"; exit 1; }
           grep -m1 'susfs is initialized' /tmp/image.strings || { echo "SUSFS did not make it into the Image"; exit 1; }
+          grep -q -i 'wireguard' /tmp/image.strings || { echo "WireGuard did not make it into the Image"; exit 1; }
           echo "KernelSU strings: $(grep -c 'KernelSU' /tmp/image.strings || true)"
           grep -m1 'version code' out/build.log
           # the build-time kallsyms filter must run, otherwise ksu_*/susfs_* names
