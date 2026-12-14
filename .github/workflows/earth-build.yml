@@ -7,6 +7,14 @@ name: earth-build
 # The patch carries its own inline hook wiring, so no injector script is run.
 # BakaSU stays on latest main (ee6f4c6d95, 4608 commits -> KSU_VERSION 35308) so
 # the kernel matches BakaSU_v4.2.0-rc3_35308.
+#
+# Release build notes:
+# - DEBUG_INFO is dropped: it never reaches Image and only slows the build down.
+# - KALLSYMS_BASE_RELATIVE is on so the (now much bigger) KALLSYMS_ALL table keeps
+#   relative entries; DEFAULT_FQ_CODEL replaces pfifo_fast as the default qdisc.
+# - LOCALVERSION carries the SUSFS and KSU versions, so `uname -r` tells you what
+#   is actually flashed: -susfs2.4.0-ksu35308.
+# - The verify step fails if the kallsyms symbol-hide pass stops running again.
 
 on:
   workflow_dispatch:
@@ -23,6 +31,10 @@ on:
         description: "BakaSU commit"
         type: string
         default: "ee6f4c6d95aceb355856382e933b796e32df47d1"
+      susfs_log:
+        description: "Log SUSFS to the kernel log"
+        type: boolean
+        default: true
 
 env:
   ARCH: arm64
@@ -52,11 +64,21 @@ jobs:
             bc bison flex libssl-dev libelf-dev cpio lz4 zip patch \
             python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf
 
-      - name: Fetch clang r614150
+      - name: Cache the clang r614150 tarball
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/clang-r614150.tar.gz
+          key: clang-r614150-28337064939c0b4bb5804cddf35fb03d860edcf6
+
+      - name: Unpack clang r614150
         run: |
+          set -euo pipefail
+          if [ ! -f /home/runner/clang-r614150.tar.gz ]; then
+            curl -fL --retry 5 --retry-delay 5 -o /home/runner/clang-r614150.tar.gz "$CLANG_URL"
+          fi
+          gzip -t /home/runner/clang-r614150.tar.gz
           mkdir -p "$CLANG_DIR"
-          curl -fL --retry 5 --retry-delay 5 -o /tmp/clang.tar.gz "$CLANG_URL"
-          tar -xzf /tmp/clang.tar.gz -C "$CLANG_DIR"
+          tar -xzf /home/runner/clang-r614150.tar.gz -C "$CLANG_DIR"
           echo "$CLANG_DIR/bin" >> $GITHUB_PATH
 
       - name: Report the tree state
@@ -99,6 +121,19 @@ jobs:
           grep -m1 'SUSFS_VERSION' include/linux/susfs.h
           grep -c 'ksu_handle' fs/exec.c fs/open.c fs/stat.c fs/read_write.c kernel/reboot.c
 
+      - name: Work out the version tag
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          SUSFS_VER=$(sed -n 's/^#define SUSFS_VERSION "v\{0,1\}\(.*\)"/\1/p' include/linux/susfs.h)
+          test -n "$SUSFS_VER"
+          KSU_COUNT=$(git -C BakaSU rev-list --count HEAD)
+          KSU_VERSION=$((30000 + KSU_COUNT + 700))
+          echo "SUSFS_VERSION=$SUSFS_VER" >> $GITHUB_ENV
+          echo "KSU_VERSION=$KSU_VERSION" >> $GITHUB_ENV
+          echo "KERNEL_TAG=-susfs${SUSFS_VER}-ksu${KSU_VERSION}" >> $GITHUB_ENV
+          echo "tag: -susfs${SUSFS_VER}-ksu${KSU_VERSION}"
+
       - name: Configure
         run: |
           set -euo pipefail
@@ -107,12 +142,21 @@ jobs:
           scripts/config --file out/.config -e KSU
           scripts/config --file out/.config -e KALLSYMS
           scripts/config --file out/.config -e KALLSYMS_ALL
+          scripts/config --file out/.config -e KALLSYMS_BASE_RELATIVE
+          scripts/config --file out/.config -e NET_SCH_DEFAULT
+          scripts/config --file out/.config -e DEFAULT_FQ_CODEL
+          scripts/config --file out/.config -d DEBUG_INFO
           scripts/config --file out/.config -d KSU_TRACEPOINT_HOOK
           scripts/config --file out/.config -d KSU_MANUAL_HOOK
           scripts/config --file out/.config -e KSU_SUSFS
-          for c in SUS_PATH SUS_MOUNT SUS_KSTAT SPOOF_UNAME ENABLE_LOG HIDE_KSU_SUSFS_SYMBOLS SPOOF_CMDLINE_OR_BOOTCONFIG OPEN_REDIRECT SUS_MAP; do
+          for c in SUS_PATH SUS_MOUNT SUS_KSTAT SPOOF_UNAME HIDE_KSU_SUSFS_SYMBOLS SPOOF_CMDLINE_OR_BOOTCONFIG OPEN_REDIRECT SUS_MAP; do
             scripts/config --file out/.config -e "KSU_SUSFS_$c"
           done
+          if [ "${{ inputs.susfs_log }}" = "true" ]; then
+            scripts/config --file out/.config -e KSU_SUSFS_ENABLE_LOG
+          else
+            scripts/config --file out/.config -d KSU_SUSFS_ENABLE_LOG
+          fi
           scripts/config --file out/.config --set-val LOG_BUF_SHIFT 19
           echo "--- does BakaSU know KSU_HACK_ARM64_BRANCH_LINK? ---"
           if grep -q 'KSU_HACK_ARM64_BRANCH_LINK' BakaSU/kernel/Kconfig; then
@@ -125,7 +169,11 @@ jobs:
           grep -q '^CONFIG_KSU=y' out/.config || { echo "CONFIG_KSU did not stick"; exit 1; }
           grep -q '^CONFIG_KSU_SUSFS=y' out/.config || { echo "SUSFS did not stick"; exit 1; }
           grep -q '^CONFIG_KSU_SUSFS_SUS_PATH=y' out/.config || { echo "SUSFS sub-option did not stick"; exit 1; }
-          grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT)' out/.config
+          grep -q '^CONFIG_KALLSYMS_BASE_RELATIVE=y' out/.config || { echo "KALLSYMS_BASE_RELATIVE did not stick"; exit 1; }
+          grep -q '^CONFIG_NET_SCH_DEFAULT=y' out/.config || { echo "NET_SCH_DEFAULT did not stick"; exit 1; }
+          grep -q '^CONFIG_DEFAULT_FQ_CODEL=y' out/.config || { echo "DEFAULT_FQ_CODEL did not stick"; exit 1; }
+          grep -q '^# CONFIG_DEBUG_INFO is not set' out/.config || { echo "DEBUG_INFO is still on"; exit 1; }
+          grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT|DEFAULT_FQ_CODEL)' out/.config
 
       - name: Compile kernel
         run: |
@@ -133,7 +181,8 @@ jobs:
           clang --version | head -n1
           export KBUILD_BUILD_USER=github-actions
           export KBUILD_BUILD_HOST=github
-          export LOCALVERSION=-susfsdevs
+          export LOCALVERSION="$KERNEL_TAG"
+          echo "LOCALVERSION=$LOCALVERSION"
           make -j"$(nproc --all)" O=out LLVM=1 ARCH=${ARCH} \
             LD=ld.lld AR=llvm-ar AS=llvm-as NM=llvm-nm \
             OBJDUMP=llvm-objdump STRIP=llvm-strip \
@@ -146,9 +195,21 @@ jobs:
         run: |
           set -euo pipefail
           IMG="out/arch/${ARCH}/boot/Image"
-          strings -a "$IMG" | grep -m1 'Linux version'
-          strings -a "$IMG" | grep -m1 'susfs is initialized' || { echo "SUSFS did not make it into the Image"; exit 1; }
-          echo "KernelSU strings: $(strings -a "$IMG" | grep -c 'KernelSU' || true)"
+          strings -a "$IMG" > /tmp/image.strings
+          grep -m1 'Linux version' /tmp/image.strings
+          grep -m1 -F -- "$KERNEL_TAG" /tmp/image.strings || { echo "LOCALVERSION did not reach the Image"; exit 1; }
+          grep -m1 'susfs is initialized' /tmp/image.strings || { echo "SUSFS did not make it into the Image"; exit 1; }
+          echo "KernelSU strings: $(grep -c 'KernelSU' /tmp/image.strings || true)"
+          grep -m1 'version code' out/build.log
+          # the build-time kallsyms filter must run, otherwise ksu_*/susfs_* names
+          # stay visible in /proc/kallsyms even though the config asks for hiding
+          grep -q 'ksu_' out/System.map || { echo "System.map has no ksu symbols, the driver did not build"; exit 1; }
+          if grep -q 'ksu_' out/.tmp_kallsyms1.S; then
+            echo "kallsyms symbol hiding is not active"
+            grep -m5 'ksu_' out/.tmp_kallsyms1.S
+            exit 1
+          fi
+          echo "kallsyms hiding: $(grep -c 'ksu_' out/System.map) symbols in System.map, 0 in kallsyms"
 
       - name: Package with AnyKernel3
         run: |
