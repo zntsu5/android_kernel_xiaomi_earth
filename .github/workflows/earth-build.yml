@@ -11,8 +11,9 @@ name: earth-build
 # Release build notes:
 # - DEBUG_INFO is dropped: it never reaches Image and only slows the build down.
 # - KALLSYMS_BASE_RELATIVE is on so the (now much bigger) KALLSYMS_ALL table keeps
-#   relative entries; BBR over fq replaces cubic over pfifo_fast as the default,
-#   which is the pairing BBR pacing is designed for.
+#   relative entries; fq_codel replaces pfifo_fast as the default qdisc. Cubic
+#   stays the default congestion control on purpose: BBR is still compiled in,
+#   so it can be tried at runtime with a single sysctl.
 # - LOCALVERSION carries the SUSFS and KSU versions plus the commit, so `uname -r`
 #   tells you what is actually flashed: -susfs2.4.0-ksu35308-lto-g2d04433.
 #   LOCALVERSION_AUTO is off because setlocalversion would append -g<sha>-dirty
@@ -163,10 +164,7 @@ jobs:
           scripts/config --file out/.config -e KALLSYMS_ALL
           scripts/config --file out/.config -e KALLSYMS_BASE_RELATIVE
           scripts/config --file out/.config -e NET_SCH_DEFAULT
-          scripts/config --file out/.config -d DEFAULT_FQ_CODEL
-          scripts/config --file out/.config -e DEFAULT_FQ
-          scripts/config --file out/.config -e TCP_CONG_BBR
-          scripts/config --file out/.config -e DEFAULT_BBR
+          scripts/config --file out/.config -e DEFAULT_FQ_CODEL
           scripts/config --file out/.config -d DEBUG_INFO
           scripts/config --file out/.config -e LTO_CLANG
           scripts/config --file out/.config -e THINLTO
@@ -197,8 +195,7 @@ jobs:
           grep -q '^CONFIG_KSU_SUSFS_SUS_PATH=y' out/.config || { echo "SUSFS sub-option did not stick"; exit 1; }
           grep -q '^CONFIG_KALLSYMS_BASE_RELATIVE=y' out/.config || { echo "KALLSYMS_BASE_RELATIVE did not stick"; exit 1; }
           grep -q '^CONFIG_NET_SCH_DEFAULT=y' out/.config || { echo "NET_SCH_DEFAULT did not stick"; exit 1; }
-          grep -q '^CONFIG_DEFAULT_FQ=y' out/.config || { echo "DEFAULT_FQ did not stick"; exit 1; }
-          grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"' out/.config || { echo "BBR is not the default congestion control"; exit 1; }
+          grep -q '^CONFIG_DEFAULT_FQ_CODEL=y' out/.config || { echo "DEFAULT_FQ_CODEL did not stick"; exit 1; }
           grep -q '^# CONFIG_DEBUG_INFO is not set' out/.config || { echo "DEBUG_INFO is still on"; exit 1; }
           grep -q '^CONFIG_LTO_CLANG=y' out/.config || { echo "LTO_CLANG did not stick"; exit 1; }
           grep -q '^CONFIG_THINLTO=y' out/.config || { echo "THINLTO did not stick"; exit 1; }
@@ -208,7 +205,7 @@ jobs:
           # built from parts instead of letting setlocalversion append -g<sha>-dirty
           KERNEL_TAG="${KERNEL_TAG}-lto-g$(git rev-parse --short=7 HEAD)"
           echo "KERNEL_TAG=$KERNEL_TAG" >> $GITHUB_ENV
-          grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT|DEFAULT_FQ|DEFAULT_TCP_CONG|TCP_CONG_BBR|LTO|THINLTO|WIREGUARD)' out/.config
+          grep -E '^CONFIG_(KSU|KALLSYMS|LOG_BUF_SHIFT|DEFAULT_FQ_CODEL|DEFAULT_TCP_CONG|TCP_CONG_BBR|LTO|THINLTO|WIREGUARD)' out/.config
 
       - name: Compile kernel
         run: |
