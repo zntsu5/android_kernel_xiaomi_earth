@@ -109,9 +109,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          curl -fL --retry 5 -o /tmp/susfs-devs.patch "$PATCH_URL"
-          sha256sum /tmp/susfs-devs.patch
-          patch -p1 --forward --batch < /tmp/susfs-devs.patch 2>&1 | tee /tmp/patch.log
+          PATCH_FILE=patches/susfs-2.4.0-inline-devs.patch
+          if [ -f "$PATCH_FILE" ]; then
+            echo "using the patch that ships with the tree"
+          else
+            echo "tree has no patch, falling back to $PATCH_URL"
+            curl -fL --retry 5 -o "$PATCH_FILE" "$PATCH_URL"
+          fi
+          sha256sum "$PATCH_FILE"
+          patch -p1 --forward --batch < "$PATCH_FILE" 2>&1 | tee /tmp/patch.log
           if grep -qE 'FAILED|Reversed' /tmp/patch.log; then
             echo "patch did not apply cleanly"
             grep -nE 'FAILED|Rejected|Reversed' /tmp/patch.log
@@ -120,7 +126,7 @@ jobs:
           test -f fs/susfs.c && test -f include/linux/susfs.h && test -f include/linux/susfs_def.h
           # the old 14 Nov patch has no Makefile hunk, so it never exported the
           # kallsyms flags; refuse to build something that silently lost that
-          grep -q '^+export CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS' /tmp/susfs-devs.patch || {
+          grep -q '^+export CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS' "$PATCH_FILE" || {
             echo "the downloaded patch is stale, it does not wire the kallsyms export"
             exit 1
           }
@@ -226,7 +232,11 @@ jobs:
           cd ~/anykernel
           git checkout "$AK3_COMMIT"
           git rev-parse HEAD
-          curl -fL --retry 5 -o anykernel.sh "$AK3_CONF"
+          if [ -f "$GITHUB_WORKSPACE/ak3/anykernel.sh" ]; then
+            cp "$GITHUB_WORKSPACE/ak3/anykernel.sh" anykernel.sh
+          else
+            curl -fL --retry 5 -o anykernel.sh "$AK3_CONF"
+          fi
           grep -q 'device.name1=earth' anykernel.sh || { echo "our anykernel.sh did not land"; exit 1; }
           grep -q 'BLOCK=/dev/block/by-name/boot' anykernel.sh || { echo "block path missing"; exit 1; }
           echo "packaging with our own AnyKernel3, not the developer's"
