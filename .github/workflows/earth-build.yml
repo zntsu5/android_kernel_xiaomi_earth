@@ -11,9 +11,9 @@ name: earth-build
 # Release build notes:
 # - DEBUG_INFO is dropped: it never reaches Image and only slows the build down.
 # - KALLSYMS_BASE_RELATIVE is on so the (now much bigger) KALLSYMS_ALL table keeps
-#   relative entries; fq_codel replaces pfifo_fast as the default qdisc. Cubic
-#   stays the default congestion control on purpose: BBR is still compiled in,
-#   so it can be tried at runtime with a single sysctl.
+#   relative entries; fq_codel replaces pfifo_fast as the default qdisc and cubic
+#   replaces the tree's BBR default, which measured 15%/h against 10%/h on the
+#   device. BBR stays compiled in so it can be tried at runtime with a sysctl.
 # - LOCALVERSION carries the SUSFS and KSU versions plus the commit, so `uname -r`
 #   tells you what is actually flashed: -susfs2.4.0-ksu35308-lto-g2d04433.
 #   LOCALVERSION_AUTO is off because setlocalversion would append -g<sha>-dirty
@@ -165,6 +165,9 @@ jobs:
           scripts/config --file out/.config -e KALLSYMS_BASE_RELATIVE
           scripts/config --file out/.config -e NET_SCH_DEFAULT
           scripts/config --file out/.config -e DEFAULT_FQ_CODEL
+          scripts/config --file out/.config -e TCP_CONG_CUBIC
+          scripts/config --file out/.config -d DEFAULT_BBR
+          scripts/config --file out/.config -e DEFAULT_CUBIC
           scripts/config --file out/.config -d DEBUG_INFO
           scripts/config --file out/.config -e LTO_CLANG
           scripts/config --file out/.config -e THINLTO
@@ -196,6 +199,8 @@ jobs:
           grep -q '^CONFIG_KALLSYMS_BASE_RELATIVE=y' out/.config || { echo "KALLSYMS_BASE_RELATIVE did not stick"; exit 1; }
           grep -q '^CONFIG_NET_SCH_DEFAULT=y' out/.config || { echo "NET_SCH_DEFAULT did not stick"; exit 1; }
           grep -q '^CONFIG_DEFAULT_FQ_CODEL=y' out/.config || { echo "DEFAULT_FQ_CODEL did not stick"; exit 1; }
+          grep -q '^CONFIG_DEFAULT_TCP_CONG="cubic"' out/.config || { echo "cubic is not the default congestion control"; exit 1; }
+          grep -q '^CONFIG_TCP_CONG_BBR=y' out/.config || { echo "BBR should stay available for runtime switching"; exit 1; }
           grep -q '^# CONFIG_DEBUG_INFO is not set' out/.config || { echo "DEBUG_INFO is still on"; exit 1; }
           grep -q '^CONFIG_LTO_CLANG=y' out/.config || { echo "LTO_CLANG did not stick"; exit 1; }
           grep -q '^CONFIG_THINLTO=y' out/.config || { echo "THINLTO did not stick"; exit 1; }
