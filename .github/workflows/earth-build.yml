@@ -1,9 +1,12 @@
 name: earth-build
 
-# The developer's own SUSFS patch ("SUSFS 2.4 INLINE HOOK", purdiantoefendi-cyber,
-# 14 Nov 2026, SUSFS_VERSION v2.4.0) instead of the port we have been shipping.
-# Same 9 Oct tree, same BakaSU commit, same clang, same LOG_BUF_SHIFT as oct09.
+# SUSFS v2.4.0 inline-hook patch, now built from the newer JackA1ltman sources
+# (fs/susfs.c, fs/namei.c, fs/stat.c, fs/statfs.c, proc, readdir, ioprio, avc and
+# the scripts/kallsyms.c symbol-hide pass) rebased onto the 14 Nov 2026
+# purdiantoefendi-cyber patch. Same 9 Oct tree, same clang, same LOG_BUF_SHIFT.
 # The patch carries its own inline hook wiring, so no injector script is run.
+# BakaSU stays on latest main (ee6f4c6d95, 4608 commits -> KSU_VERSION 35308) so
+# the kernel matches BakaSU_v4.2.0-rc3_35308.
 
 on:
   workflow_dispatch:
