@@ -2211,6 +2211,18 @@ config ASN1
 	  inform it as to what tags are to be expected in a stream and what
 	  functions to call on what tags.
 
+config BOOT_CMDLINE_SPOOF
+	bool "Report a locked bootloader through /proc/cmdline"
+	default n
+	help
+	  Rewrites the saved kernel command line at boot so that
+	  androidboot.verifiedbootstate, androidboot.vbmeta.device_state and
+	  androidboot.flash.locked describe a locked device. Everything else,
+	  including the verity mode and the slot, is left untouched.
+
+	  This only changes what the kernel reports, it cannot influence
+	  hardware backed attestation.
+
 source "kernel/Kconfig.locks"
 
 config ARCH_HAS_NON_OVERLAPPING_ADDRESS_SPACE
