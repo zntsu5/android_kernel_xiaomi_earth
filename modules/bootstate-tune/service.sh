@@ -23,3 +23,19 @@ case "$CUR" in
     null|"") settings put global activity_manager_constants max_cached_processes=16 ;;
     *) settings put global activity_manager_constants "$CUR,max_cached_processes=16" ;;
 esac
+
+# Some ROM builds pin scaling_min_freq at the top of the range, which keeps
+# those cores at max frequency around the clock. Only ever lower it to the
+# hardware minimum, never raise it.
+fix_cpufreq_min() {
+    for d in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+        [ -r "$d/cpuinfo_min_freq" ] || continue
+        hw=$(cat "$d/cpuinfo_min_freq")
+        cur=$(cat "$d/scaling_min_freq" 2>/dev/null) || continue
+        [ "${cur:-0}" -gt "${hw:-0}" ] && echo "$hw" > "$d/scaling_min_freq" 2>/dev/null
+    done
+}
+
+fix_cpufreq_min
+# Whatever pinned it may run after us; check once more a couple of minutes in.
+( sleep 120; fix_cpufreq_min ) >/dev/null 2>&1 &
