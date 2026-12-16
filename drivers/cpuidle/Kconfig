@@ -38,6 +38,16 @@ config CPU_IDLE_GOV_MTK_MENU
           MTK menu governor is based on upstream menu governor,
           and modify predict_us policy to fit
           execution characteristics of MTK SoCs.
+
+config CPU_IDLE_GOV_TEO
+        bool "Timer events oriented governor"
+        help
+          This governor uses the observation that on many systems timer
+          events are two or more orders of magnitude more frequent than
+          any other interrupts, so they are likely to be the most
+          significant source of CPU wakeups from idle states.  It also
+          takes a few most recent idle time intervals of the CPU into
+          account to cover non-timer wakeup sources.
           MTK menu can be substituted for upstream menu governor
 
 config CPU_IDLE_NO_MTK

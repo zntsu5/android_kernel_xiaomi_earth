@@ -168,7 +168,7 @@ jobs:
           scripts/config --file out/.config -e TCP_CONG_CUBIC
           scripts/config --file out/.config -d DEFAULT_BBR
           scripts/config --file out/.config -e DEFAULT_CUBIC
-          for c in PSI NET_SCH_CAKE IOSCHED_BFQ HARDENED_USERCOPY STACKPROTECTOR STACKPROTECTOR_STRONG SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED; do
+          for c in PSI CPU_IDLE_GOV_TEO NET_SCH_CAKE IOSCHED_BFQ HARDENED_USERCOPY STACKPROTECTOR STACKPROTECTOR_STRONG SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED; do
             scripts/config --file out/.config -e "$c"
           done
           scripts/config --file out/.config -d DEBUG_INFO
