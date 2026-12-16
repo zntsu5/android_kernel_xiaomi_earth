@@ -5,6 +5,9 @@
 
 #ifndef _WG_COMPAT_H
 #define _WG_COMPAT_H
+/* This tree already carries both helpers; do not redefine them. */
+#define WG_TREE_HAS_KTIME_GET_COARSE_BOOTTIME_NS 1
+#define WG_TREE_HAS_DST_CACHE_RESET_NOW 1
 
 #include <linux/kconfig.h>
 #include <linux/version.h>
@@ -412,6 +415,7 @@ static inline u64 __compat_jiffies64_to_nsecs(u64 j)
 }
 #define jiffies64_to_nsecs __compat_jiffies64_to_nsecs
 #endif
+#ifndef WG_TREE_HAS_KTIME_GET_COARSE_BOOTTIME_NS
 static inline u64 ktime_get_coarse_boottime_ns(void)
 {
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 17, 0)
@@ -423,6 +427,7 @@ static inline u64 ktime_get_coarse_boottime_ns(void)
 #endif
 }
 #endif
+#endif /* WG_TREE_HAS_KTIME_GET_COARSE_BOOTTIME_NS */
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 14, 0)
 #include <linux/inetdevice.h>
@@ -1124,7 +1129,7 @@ static const struct header_ops ip_tunnel_header_ops = { .parse_protocol = ip_tun
 #endif
 #endif
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0) && !defined(WG_TREE_HAS_DST_CACHE_RESET_NOW)
 #include <net/dst_cache.h>
 struct dst_cache_pcpu {
 	unsigned long refresh_ts;
