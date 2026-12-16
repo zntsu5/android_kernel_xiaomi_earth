@@ -98,6 +98,7 @@ struct teo_idle_state {
  * @states: Idle states data corresponding to this CPU.
  * @interval_idx: Index of the most recent saved idle interval.
  * @intervals: Saved idle duration values.
+ * @last_state_idx: Index of the state entered at the last selection.
  */
 struct teo_cpu {
 	u64 time_span_ns;
@@ -131,7 +132,7 @@ static void teo_update(struct cpuidle_driver *drv, struct cpuidle_device *dev)
 	} else {
 		unsigned int lat;
 
-		lat = drv->states[dev->last_state_idx].exit_latency;
+		lat = drv->states[cpu_data->last_state_idx].exit_latency;
 
 		measured_us = ktime_to_us(cpu_data->time_span_ns);
 		/*
@@ -237,9 +238,9 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	int max_early_idx, constraint_idx, idx, i;
 	ktime_t delta_tick;
 
-	if (dev->last_state_idx >= 0) {
+	if (cpu_data->last_state_idx >= 0) {
 		teo_update(drv, dev);
-		dev->last_state_idx = -1;
+		cpu_data->last_state_idx = -1;
 	}
 
 	cpu_data->time_span_ns = local_clock();
@@ -386,7 +387,7 @@ static void teo_reflect(struct cpuidle_device *dev, int state)
 {
 	struct teo_cpu *cpu_data = per_cpu_ptr(&teo_cpus, dev->cpu);
 
-	dev->last_state_idx = state;
+	cpu_data->last_state_idx = state;
 	/*
 	 * If the wakeup was not "natural", but triggered by one of the safety
 	 * nets, assume that the CPU might have been idle for the entire sleep
@@ -416,6 +417,8 @@ static int teo_enable_device(struct cpuidle_driver *drv,
 
 	for (i = 0; i < INTERVALS; i++)
 		cpu_data->intervals[i] = UINT_MAX;
+
+	cpu_data->last_state_idx = -1;
 
 	return 0;
 }
