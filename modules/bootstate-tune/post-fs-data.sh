@@ -40,3 +40,27 @@ add_target() {
 }
 add_target "$TARGET"
 add_target "com.google.android.gms!"
+
+# Optional: re-initialise zram with a different compressor. Write the algorithm
+# (lz4hc, zstd, lz4) to /data/adb/bootstate-tune/zram-comp to switch; remove the
+# file to keep whatever the ROM picked.
+switch_zram() {
+    CFG=/data/adb/bootstate-tune/zram-comp
+    [ -r "$CFG" ] || return 0
+    WANT=$(tr -d ' \n' < "$CFG")
+    [ -n "$WANT" ] || return 0
+    ALGO=$(cat /sys/block/zram0/comp_algorithm 2>/dev/null) || return 0
+    case "$ALGO" in *"[$WANT]"*) return 0 ;; esac
+    echo " $ALGO " | grep -qw "$WANT" || return 0
+    SIZE=$(cat /sys/block/zram0/disksize 2>/dev/null) || return 0
+    [ "${SIZE:-0}" -gt 0 ] || return 0
+    # Bail out if the swapped pages cannot be pulled back in.
+    swapoff /dev/zram0 2>/dev/null || return 0
+    echo 1 > /sys/block/zram0/reset || return 0
+    echo "$WANT" > /sys/block/zram0/comp_algorithm || return 0
+    echo "$SIZE" > /sys/block/zram0/disksize || return 0
+    mkswap /dev/zram0 >/dev/null 2>&1 || return 0
+    swapon /dev/zram0 2>/dev/null || return 0
+}
+
+switch_zram

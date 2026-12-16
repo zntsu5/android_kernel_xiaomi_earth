@@ -168,7 +168,7 @@ jobs:
           scripts/config --file out/.config -e TCP_CONG_CUBIC
           scripts/config --file out/.config -d DEFAULT_BBR
           scripts/config --file out/.config -e DEFAULT_CUBIC
-          for c in PSI CPU_IDLE_GOV_TEO NET_SCH_CAKE IOSCHED_BFQ HARDENED_USERCOPY STACKPROTECTOR STACKPROTECTOR_STRONG SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED; do
+          for c in PSI CPU_IDLE_GOV_TEO CRYPTO_LZ4HC NET_SCH_CAKE IOSCHED_BFQ HARDENED_USERCOPY STACKPROTECTOR STACKPROTECTOR_STRONG SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED; do
             scripts/config --file out/.config -e "$c"
           done
           scripts/config --file out/.config -d DEBUG_INFO
@@ -208,7 +208,7 @@ jobs:
           grep -q '^CONFIG_LTO_CLANG=y' out/.config || { echo "LTO_CLANG did not stick"; exit 1; }
           grep -q '^CONFIG_THINLTO=y' out/.config || { echo "THINLTO did not stick"; exit 1; }
           grep -q '^CONFIG_WIREGUARD=y' out/.config || { echo "WIREGUARD did not stick"; exit 1; }
-          for c in PSI NET_SCH_CAKE IOSCHED_BFQ HARDENED_USERCOPY STACKPROTECTOR_STRONG SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED; do
+          for c in PSI CPU_IDLE_GOV_TEO CRYPTO_LZ4HC NET_SCH_CAKE IOSCHED_BFQ HARDENED_USERCOPY STACKPROTECTOR_STRONG SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED; do
             grep -q "^CONFIG_$c=y" out/.config || { echo "$c did not stick"; exit 1; }
           done
           grep -q '^# CONFIG_LOCALVERSION_AUTO is not set' out/.config || { echo "LOCALVERSION_AUTO is still on"; exit 1; }
