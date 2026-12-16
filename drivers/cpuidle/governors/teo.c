@@ -106,6 +106,7 @@ struct teo_cpu {
 	struct teo_idle_state states[CPUIDLE_STATE_MAX];
 	int interval_idx;
 	unsigned int intervals[INTERVALS];
+	int last_state_idx;
 };
 
 static DEFINE_PER_CPU(struct teo_cpu, teo_cpus);
