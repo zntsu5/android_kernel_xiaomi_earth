@@ -12,6 +12,9 @@ echo madvise > /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null
 echo 100 > /proc/sys/vm/swappiness 2>/dev/null
 echo 0 > /proc/sys/vm/page-cluster 2>/dev/null
 
+# zram is RAM: sorting and merging requests on it is pure overhead.
+[ -w /sys/block/zram0/queue/scheduler ] && echo none > /sys/block/zram0/queue/scheduler 2>/dev/null
+
 # Freeze cached apps instead of letting them keep faulting pages back in.
 settings put global cached_apps_freezer enabled 2>/dev/null
 
