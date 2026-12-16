@@ -42,3 +42,83 @@ fix_cpufreq_min() {
 fix_cpufreq_min
 # Whatever pinned it may run after us; check once more a couple of minutes in.
 ( sleep 120; fix_cpufreq_min ) >/dev/null 2>&1 &
+
+# ---------------------------------------------------------------- topology --
+BD=/data/adb/bootstate-tune
+LOG=/data/local/tmp/bootstate-tune.log
+mkdir -p "$BD" 2>/dev/null
+
+max_freq=0
+for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
+    [ -r "$f" ] || continue
+    v=$(cat "$f")
+    [ "$v" -gt "$max_freq" ] && max_freq=$v
+done
+
+little_mask=0
+little_list=""
+for d in /sys/devices/system/cpu/cpu[0-9]*; do
+    id=${d#/sys/devices/system/cpu/cpu}
+    case "$id" in *[!0-9]*) continue ;; esac
+    f=$d/cpufreq/cpuinfo_max_freq
+    [ -r "$f" ] || continue
+    [ "$(cat "$f")" -lt "$max_freq" ] || continue
+    little_mask=$((little_mask | (1 << id)))
+    little_list="${little_list:+$little_list,}$id"
+done
+mask_hex=$(printf '%x' "$little_mask")
+[ -n "$little_list" ] && echo "little cores: $little_list mask=$mask_hex" >> "$LOG"
+
+# ------------------------------------------------------------ irq affinity --
+# Network and storage interrupts only ever need the little cluster; keeping
+# them off the big cores lets those idle instead of waking on every packet.
+if [ ! -f "$BD/no-irq-affinity" ] && [ "$little_mask" -ne 0 ]; then
+    for irq in $(awk -F: '/wlan|mmc|msdc|ccmni|rmnet|eth|usb/ {gsub(/ /,"",$1); print $1}' /proc/interrupts); do
+        case "$irq" in *[!0-9]*) continue ;; esac
+        [ -w "/proc/irq/$irq/smp_affinity" ] || continue
+        echo "$mask_hex" > "/proc/irq/$irq/smp_affinity" 2>/dev/null &&
+            echo "irq $irq -> $mask_hex" >> "$LOG"
+    done
+fi
+
+# ------------------------------------------------------------------ cpuset --
+# The framework only moves tasks between cpusets, so writing the cpu list
+# here survives; top-app and foreground keep the whole package.
+if [ ! -f "$BD/no-cpuset" ] && [ -n "$little_list" ]; then
+    for cs in background restricted system-background; do
+        f=/dev/cpuset/$cs/cpus
+        [ -w "$f" ] || continue
+        echo "$little_list" > "$f" 2>/dev/null &&
+            echo "cpuset $cs -> $little_list" >> "$LOG"
+    done
+fi
+
+# ---------------------------------------------------------------- vm knobs --
+# swappiness and page-cluster are set above; these keep dirty writeback off
+# the eMMC in smaller bursts and leave a little headroom for allocations.
+echo 150 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null
+echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null
+echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null
+cur=$(cat /proc/sys/vm/min_free_kbytes 2>/dev/null)
+[ "${cur:-0}" -lt 16384 ] && echo 16384 > /proc/sys/vm/min_free_kbytes 2>/dev/null
+
+# ------------------------------------------------------------------- lmkd --
+# Opt-in: /data/adb/bootstate-tune/lmkd-tune. lmkd reads these once at start,
+# so the daemon has to be restarted for them to take effect.
+if [ -f "$BD/lmkd-tune" ]; then
+    if command -v resetprop >/dev/null 2>&1; then
+        resetprop -n ro.lmk.use_minfree_levels true
+        resetprop -n ro.lmk.low 1001
+        resetprop -n ro.lmk.medium 800
+        resetprop -n ro.lmk.critical 0
+        resetprop -n ro.lmk.critical_upgrade false
+        resetprop -n ro.lmk.upgrade_pressure 40
+        resetprop -n ro.lmk.downgrade_pressure 60
+        resetprop -n ro.lmk.kill_heaviest_task true
+        resetprop -n ro.lmk.kill_timeout_ms 100
+        setprop ctl.restart lmkd
+        echo "lmkd props applied and daemon restarted" >> "$LOG"
+    else
+        echo "resetprop missing, lmkd untouched" >> "$LOG"
+    fi
+fi
