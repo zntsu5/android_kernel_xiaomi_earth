@@ -26,7 +26,9 @@ done
 # Keep property, framework and attestation on the same values.
 "$KSUD" resetprop -n ro.build.version.security_patch "$PATCH"
 "$KSUD" resetprop -n ro.bootloader "$BOOTLOADER"
-"$KSUD" resetprop --delete persist.sys.fflag.override.settings_enable_monitor_phantom_procs 2>/dev/null
+# Restore the flag instead of deleting it: a deleted property leaves a hole in
+# the property area, which is a stronger "modified system" signal than the flag.
+"$KSUD" resetprop -n persist.sys.fflag.override.settings_enable_monitor_phantom_procs false
 
 # TrickyStore: seed only what is missing, never overwrite existing config.
 mkdir -p "$TS"

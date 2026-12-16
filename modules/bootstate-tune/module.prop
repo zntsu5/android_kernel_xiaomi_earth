@@ -1,6 +1,6 @@
 id=bootstate_tune
 name=Boot state consistency
-version=v2.0
-versionCode=2
+version=v3.0
+versionCode=3
 author=openhands
-description=Hides /data/adb and module mounts from app processes, keeps the security patch level consistent across property, framework and attestation, seeds the TrickyStore target list and cleans the phantom-process flag.
+description=Hides /data/adb and module mounts from app processes, keeps the security patch level consistent across property, framework and attestation, seeds the TrickyStore target list and keeps the phantom-process flag benign without leaving a property-area hole.
