@@ -18,14 +18,13 @@ echo 0 > /proc/sys/vm/page-cluster 2>/dev/null
 # Freeze cached apps instead of letting them keep faulting pages back in.
 settings put global cached_apps_freezer enabled 2>/dev/null
 
-# Keep fewer cached processes alive. Merge into the existing constant string
-# instead of replacing whatever the ROM put there.
+# Cached processes: 16 was too tight, the IME and the second app kept getting
+# trimmed. Replace any existing value instead of appending a second one.
 CUR=$(settings get global activity_manager_constants 2>/dev/null)
-case "$CUR" in
-    *max_cached_processes=*) ;;
-    null|"") settings put global activity_manager_constants max_cached_processes=16 ;;
-    *) settings put global activity_manager_constants "$CUR,max_cached_processes=16" ;;
-esac
+case "$CUR" in null) CUR="" ;; esac
+KEPT=$(printf '%s' "$CUR" | tr ',' '\n' | grep -v '^max_cached_processes=' | grep -v '^$' | tr '\n' ',')
+KEPT="${KEPT%,}"
+settings put global activity_manager_constants "${KEPT:+$KEPT,}max_cached_processes=32"
 
 # Some ROM builds pin scaling_min_freq at the top of the range, which keeps
 # those cores at max frequency around the clock. Only ever lower it to the
@@ -103,22 +102,27 @@ cur=$(cat /proc/sys/vm/min_free_kbytes 2>/dev/null)
 [ "${cur:-0}" -lt 16384 ] && echo 16384 > /proc/sys/vm/min_free_kbytes 2>/dev/null
 
 # ------------------------------------------------------------------- lmkd --
-# Opt-in: /data/adb/bootstate-tune/lmkd-tune. lmkd reads these once at start,
-# so the daemon has to be restarted for them to take effect.
-if [ -f "$BD/lmkd-tune" ]; then
-    if command -v resetprop >/dev/null 2>&1; then
-        resetprop -n ro.lmk.use_minfree_levels true
-        resetprop -n ro.lmk.low 1001
-        resetprop -n ro.lmk.medium 800
-        resetprop -n ro.lmk.critical 0
-        resetprop -n ro.lmk.critical_upgrade false
-        resetprop -n ro.lmk.upgrade_pressure 40
-        resetprop -n ro.lmk.downgrade_pressure 60
-        resetprop -n ro.lmk.kill_heaviest_task true
-        resetprop -n ro.lmk.kill_timeout_ms 100
-        setprop ctl.restart lmkd
-        echo "lmkd props applied and daemon restarted" >> "$LOG"
-    else
-        echo "resetprop missing, lmkd untouched" >> "$LOG"
-    fi
+# lmkd reads these once at start, so the daemon has to be restarted. The PSI
+# thresholds are raised above the AOSP defaults so lmkd waits for a real
+# stall instead of killing the IME as soon as memory gets tight.
+# Opt out with: touch /data/adb/bootstate-tune/no-lmkd-tune
+if [ ! -f "$BD/no-lmkd-tune" ] && command -v resetprop >/dev/null 2>&1; then
+    for p in use_minfree_levels psi_partial_stall_ms psi_complete_stall_ms \
+             low medium critical critical_upgrade upgrade_pressure \
+             downgrade_pressure kill_heaviest_task kill_timeout_ms; do
+        echo "lmkd before: $p=$(getprop ro.lmk.$p)" >> "$LOG"
+    done
+    resetprop -n ro.lmk.use_minfree_levels false
+    resetprop -n ro.lmk.psi_partial_stall_ms 100
+    resetprop -n ro.lmk.psi_complete_stall_ms 1000
+    resetprop -n ro.lmk.low 1001
+    resetprop -n ro.lmk.medium 800
+    resetprop -n ro.lmk.critical 0
+    resetprop -n ro.lmk.critical_upgrade false
+    resetprop -n ro.lmk.upgrade_pressure 40
+    resetprop -n ro.lmk.downgrade_pressure 60
+    resetprop -n ro.lmk.kill_heaviest_task true
+    resetprop -n ro.lmk.kill_timeout_ms 100
+    setprop ctl.restart lmkd
+    echo "lmkd props applied and daemon restarted" >> "$LOG"
 fi
