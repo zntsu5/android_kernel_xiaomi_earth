@@ -11,6 +11,8 @@ echo madvise > /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null
 # zram-backed reclaim defaults.
 echo 100 > /proc/sys/vm/swappiness 2>/dev/null
 echo 0 > /proc/sys/vm/page-cluster 2>/dev/null
+# Reclaim early instead of stalling in direct reclaim.
+echo 10 > /proc/sys/vm/watermark_scale_factor 2>/dev/null
 
 # zram is RAM: sorting and merging requests on it is pure overhead.
 [ -w /sys/block/zram0/queue/scheduler ] && echo none > /sys/block/zram0/queue/scheduler 2>/dev/null
@@ -121,7 +123,7 @@ if [ ! -f "$BD/no-lmkd-tune" ] && command -v resetprop >/dev/null 2>&1; then
     resetprop -n ro.lmk.critical_upgrade false
     resetprop -n ro.lmk.upgrade_pressure 40
     resetprop -n ro.lmk.downgrade_pressure 60
-    resetprop -n ro.lmk.kill_heaviest_task true
+    resetprop -n ro.lmk.kill_heaviest_task false
     resetprop -n ro.lmk.kill_timeout_ms 100
     setprop ctl.restart lmkd
     echo "lmkd props applied and daemon restarted" >> "$LOG"

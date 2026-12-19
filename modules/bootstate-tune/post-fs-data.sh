@@ -1,7 +1,6 @@
 #!/system/bin/sh
 # post-fs-data stage, runs as root on every boot. Safe to run repeatedly.
 
-PATCH=2026-12-01
 BOOTLOADER=earth
 TS=/data/adb/tricky_store
 TARGET=ru.vd171.vdinfos
@@ -23,16 +22,15 @@ for p in modules rezygisk magisk ksu tricky_store lspd; do
 done
 "$KSUD" susfs hide_sus_mnts_for_non_su_procs 1
 
-# Keep property, framework and attestation on the same values.
-"$KSUD" resetprop -n ro.build.version.security_patch "$PATCH"
+# The security patch date is left untouched: spoofing it only makes the
+# property, the framework and the attestation disagree with each other.
 "$KSUD" resetprop -n ro.bootloader "$BOOTLOADER"
 # Restore the flag instead of deleting it: a deleted property leaves a hole in
 # the property area, which is a stronger "modified system" signal than the flag.
 "$KSUD" resetprop -n persist.sys.fflag.override.settings_enable_monitor_phantom_procs false
 
-# TrickyStore: seed only what is missing, never overwrite existing config.
+# TrickyStore: target list only, no security patch date.
 mkdir -p "$TS"
-[ -s "$TS/security_patch.txt" ] || echo "$PATCH" > "$TS/security_patch.txt"
 
 add_target() {
     [ -f "$TS/target.txt" ] || : > "$TS/target.txt"
@@ -45,24 +43,48 @@ add_target "com.google.android.gms!"
 # decompression speed, so only swap-out pays. Write lz4, zstd or lz4hc to
 # /data/adb/bootstate-tune/zram-comp to override; the value is ignored when the
 # kernel does not provide that compressor.
+# A bigger swap area keeps more of the user's apps resident instead of letting
+# lmkd kill them. Only ever grow, never shrink what the ROM picked. Override
+# the target in MB with /data/adb/bootstate-tune/zram-size-mb, or write 0 to
+# leave the size alone.
+ZRAM_TARGET_MB=2560
+
 switch_zram() {
-    CFG=/data/adb/bootstate-tune/zram-comp
-    if [ -r "$CFG" ]; then
-        WANT=$(tr -d ' \n' < "$CFG")
+    COMP_CFG=/data/adb/bootstate-tune/zram-comp
+    SIZE_CFG=/data/adb/bootstate-tune/zram-size-mb
+    if [ -r "$COMP_CFG" ]; then
+        WANT=$(tr -d ' \n' < "$COMP_CFG")
     else
         WANT=lz4hc
     fi
-    [ -n "$WANT" ] || return 0
     ALGO=$(cat /sys/block/zram0/comp_algorithm 2>/dev/null) || return 0
-    case "$ALGO" in *"[$WANT]"*) return 0 ;; esac
-    echo " $ALGO " | grep -qw "$WANT" || return 0
     SIZE=$(cat /sys/block/zram0/disksize 2>/dev/null) || return 0
     [ "${SIZE:-0}" -gt 0 ] || return 0
+
+    NEED_COMP=0
+    if [ -n "$WANT" ]; then
+        case "$ALGO" in
+            *"[$WANT]"*) : ;;
+            *) echo " $ALGO " | grep -qw "$WANT" && NEED_COMP=1 ;;
+        esac
+    fi
+
+    TARGET_MB=$ZRAM_TARGET_MB
+    if [ -r "$SIZE_CFG" ]; then
+        TARGET_MB=$(tr -d ' \n' < "$SIZE_CFG")
+    fi
+    case "$TARGET_MB" in ''|*[!0-9]*) TARGET_MB=0 ;; esac
+    NEW=$SIZE
+    [ "$TARGET_MB" -gt 0 ] && [ $((TARGET_MB * 1048576)) -gt "$SIZE" ] &&
+        NEW=$((TARGET_MB * 1048576))
+
+    [ "$NEED_COMP" -eq 0 ] && [ "$NEW" -eq "$SIZE" ] && return 0
+
     # Bail out if the swapped pages cannot be pulled back in.
     swapoff /dev/zram0 2>/dev/null || return 0
     echo 1 > /sys/block/zram0/reset || return 0
-    echo "$WANT" > /sys/block/zram0/comp_algorithm || return 0
-    echo "$SIZE" > /sys/block/zram0/disksize || return 0
+    [ -n "$WANT" ] && echo " $ALGO " | grep -qw "$WANT" && echo "$WANT" > /sys/block/zram0/comp_algorithm
+    echo "$NEW" > /sys/block/zram0/disksize || return 0
     mkswap /dev/zram0 >/dev/null 2>&1 || return 0
     swapon /dev/zram0 2>/dev/null || return 0
 }
