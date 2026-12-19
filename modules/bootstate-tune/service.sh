@@ -128,3 +128,15 @@ if [ ! -f "$BD/no-lmkd-tune" ] && command -v resetprop >/dev/null 2>&1; then
     setprop ctl.restart lmkd
     echo "lmkd props applied and daemon restarted" >> "$LOG"
 fi
+
+# ------------------------------------------------------- optional debloat --
+# /data/adb/bootstate-tune/freeze lists packages, one per line, to force-stop
+# once the system has settled. Blank lines and #comments are ignored.
+FREEZE_LIST=/data/adb/bootstate-tune/freeze
+if [ -r "$FREEZE_LIST" ]; then
+    sleep 60
+    while read -r pkg; do
+        case "$pkg" in ''|'#'*) continue ;; esac
+        am force-stop "$pkg" 2>/dev/null && echo "force-stopped $pkg" >> "$LOG"
+    done < "$FREEZE_LIST"
+fi
