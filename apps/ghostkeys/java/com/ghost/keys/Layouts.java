@@ -109,10 +109,10 @@ public class Layouts {
         List<Key> r5 = new ArrayList<>();
         r5.add(sp(30, T_SPECIAL, A_SHIFT, ""));
         r5.add(sp(30, T_SPECIAL, A_SYM, "?123"));
-        r5.add(sp(20, T_SPECIAL, A_SYM2, "@?"));
         r5.add(new Key("\u060C", "\u060C"));
-        r5.add(sp(60, T_SPACE, A_NONE, ""));
+        r5.add(sp(50, T_SPACE, A_NONE, ""));
         r5.add(new Key(".", "."));
+        r5.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
         r5.add(sp(40, T_ACCENT, A_ENTER, ""));
         l.row(r5);
         return l;
