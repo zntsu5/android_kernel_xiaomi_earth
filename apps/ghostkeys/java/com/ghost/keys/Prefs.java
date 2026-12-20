@@ -39,6 +39,46 @@ public class Prefs {
         return get(c).getBoolean("bubble", true);
     }
 
+    public static boolean suggestions(Context c) {
+        return get(c).getBoolean("suggestions", true);
+    }
+
+    public static boolean glide(Context c) {
+        return get(c).getBoolean("glide", true);
+    }
+
+    public static boolean swipeLang(Context c) {
+        return get(c).getBoolean("swipe_lang", true);
+    }
+
+    public static boolean borders(Context c) {
+        return get(c).getBoolean("borders", false);
+    }
+
+    public static boolean numbers(Context c) {
+        return get(c).getBoolean("numbers", true);
+    }
+
+    public static int radius(Context c) {
+        return get(c).getInt("radius", 9);
+    }
+
+    public static int gapDp(Context c) {
+        return get(c).getInt("gap", 4);
+    }
+
+    public static int labelSize(Context c) {
+        return get(c).getInt("label_size", 19);
+    }
+
+    public static int hapticMs(Context c) {
+        return get(c).getInt("haptic_ms", 16);
+    }
+
+    public static int longPressMs(Context c) {
+        return get(c).getInt("long_press", 380);
+    }
+
     public static int accent(Context c) {
         return get(c).getInt("accent", 0xFF8B7CF6);
     }

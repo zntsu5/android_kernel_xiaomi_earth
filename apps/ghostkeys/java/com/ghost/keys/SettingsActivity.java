@@ -2,14 +2,15 @@ package com.ghost.keys;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.provider.Settings;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
-import android.view.inputmethod.InputMethodManager;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -44,6 +45,9 @@ public class SettingsActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xFF121116);
+        if (Str.arabic(this)) {
+            scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        }
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(24), dp(20), dp(32));
@@ -52,12 +56,12 @@ public class SettingsActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("GhostKeys");
         title.setTextSize(26);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setTextColor(0xFFEFEAF7);
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Keyboard with no language key, endless clipboard and glide typing");
+        subtitle.setText(Str.t(this, "subtitle"));
         subtitle.setTextSize(13);
         subtitle.setTextColor(0xFF8F88A0);
         subtitle.setPadding(0, dp(2), 0, dp(14));
@@ -77,7 +81,7 @@ public class SettingsActivity extends Activity {
         buttons.setPadding(0, dp(10), 0, 0);
 
         Button enable = new Button(this);
-        enable.setText("Enable keyboard");
+        enable.setText(Str.t(this, "enable"));
         enable.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -91,7 +95,7 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button choose = new Button(this);
-        choose.setText("Choose keyboard");
+        choose.setText(Str.t(this, "choose"));
         choose.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -106,48 +110,36 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(buttons);
 
-        root.addView(label("Keyboard height"));
-        final TextView heightValue = new TextView(this);
-        heightValue.setTextSize(13);
-        heightValue.setTextColor(0xFF9E97AE);
-        root.addView(heightValue);
-        SeekBar height = new SeekBar(this);
-        height.setMax(30);
-        height.setProgress(Prefs.keyHeightDp(this) - 34);
-        heightValue.setText(Prefs.keyHeightDp(this) + " dp");
-        height.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        root.addView(section("app_lang"));
+        String lang = Prefs.get(this).getString("app_lang", "system");
+        RadioGroup langs = new RadioGroup(this);
+        langs.setOrientation(RadioGroup.VERTICAL);
+        addRadio(langs, 2101, Str.t(this, "lang_system"), "system".equals(lang));
+        addRadio(langs, 2102, "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", "ar".equals(lang));
+        addRadio(langs, 2103, "English", "en".equals(lang));
+        langs.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
-            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                int v = 34 + p;
-                heightValue.setText(v + " dp");
-                Prefs.set(SettingsActivity.this, "key_h", v);
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar s) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar s) {
+            public void onCheckedChanged(RadioGroup g, int id) {
+                String v = id == 2102 ? "ar" : id == 2103 ? "en" : "system";
+                Prefs.get(SettingsActivity.this).edit().putString("app_lang", v).apply();
+                recreate();
             }
         });
-        root.addView(height);
+        root.addView(langs);
 
-        root.addView(label("Theme"));
+        root.addView(section("size"));
+        slider("key_h", 34, 64, Prefs.keyHeightDp(this), "dp", 0);
+
+        root.addView(section("theme"));
         RadioGroup themes = new RadioGroup(this);
         themes.setOrientation(RadioGroup.VERTICAL);
-        String[] names = {"Follow system", "Always dark", "Always light"};
-        int[] values = {Prefs.THEME_SYSTEM, Prefs.THEME_DARK, Prefs.THEME_LIGHT};
-        int current = Prefs.theme(this);
-        for (int i = 0; i < names.length; i++) {
-            RadioButton rb = new RadioButton(this);
-            rb.setText(names[i]);
-            rb.setTextColor(0xFFEFEAF7);
-            rb.setTextSize(15);
-            rb.setId(1000 + values[i]);
-            if (values[i] == current) rb.setChecked(true);
-            themes.addView(rb);
-        }
+        int cur = Prefs.theme(this);
+        addRadio(themes, 1000 + Prefs.THEME_SYSTEM, Str.t(this, "theme_system"),
+                cur == Prefs.THEME_SYSTEM);
+        addRadio(themes, 1000 + Prefs.THEME_DARK, Str.t(this, "theme_dark"),
+                cur == Prefs.THEME_DARK);
+        addRadio(themes, 1000 + Prefs.THEME_LIGHT, Str.t(this, "theme_light"),
+                cur == Prefs.THEME_LIGHT);
         themes.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup g, int id) {
@@ -156,7 +148,7 @@ public class SettingsActivity extends Activity {
         });
         root.addView(themes);
 
-        root.addView(label("Accent colour"));
+        root.addView(section("accent"));
         LinearLayout colors = new LinearLayout(this);
         colors.setOrientation(LinearLayout.HORIZONTAL);
         for (final int c : ACCENTS) {
@@ -178,15 +170,29 @@ public class SettingsActivity extends Activity {
         }
         root.addView(colors);
 
-        root.addView(label("Feedback"));
-        root.addView(toggle("Vibrate on key press", "haptics", Prefs.haptics(this)));
-        root.addView(toggle("Click sound", "sound", Prefs.sound(this)));
-        root.addView(toggle("Magnify the key while pressing", "bubble", Prefs.bubble(this)));
-        root.addView(toggle("Capitalise after a full stop", "autocap", Prefs.autoCap(this)));
+        root.addView(section("shape"));
+        slider("radius", 0, 20, Prefs.radius(this), "dp", 0);
+        slider("gap", 0, 9, Prefs.gapDp(this), "dp", 0);
+        slider("label_size", 14, 26, Prefs.labelSize(this), "sp", 0);
+        root.addView(toggle("borders", Prefs.borders(this)));
 
-        root.addView(label("Quick phrases"));
+        root.addView(section("feedback"));
+        root.addView(toggle("haptics", Prefs.haptics(this)));
+        slider("haptic_ms", 5, 60, Prefs.hapticMs(this), "ms", 0);
+        root.addView(toggle("sound", Prefs.sound(this)));
+        root.addView(toggle("bubble", Prefs.bubble(this)));
+
+        root.addView(section("typing"));
+        root.addView(toggle("suggestions", Prefs.suggestions(this)));
+        root.addView(toggle("autocap", Prefs.autoCap(this)));
+        root.addView(toggle("glide", Prefs.glide(this)));
+        root.addView(toggle("swipe_lang", Prefs.swipeLang(this)));
+        root.addView(toggle("numbers", Prefs.numbers(this)));
+        slider("long_press", 150, 700, Prefs.longPressMs(this), "ms", 50);
+
+        root.addView(section("phrases"));
         TextView hint = new TextView(this);
-        hint.setText("Type the short word, press space, and the long text appears.");
+        hint.setText(Str.t(this, "phrases_hint") + "\n" + Str.t(this, "phrase_hold"));
         hint.setTextSize(13);
         hint.setTextColor(0xFF8F88A0);
         root.addView(hint);
@@ -197,21 +203,21 @@ public class SettingsActivity extends Activity {
         root.addView(phraseList);
 
         final EditText key = new EditText(this);
-        key.setHint("short word");
+        key.setHint(Str.t(this, "phrase_key"));
         key.setTextColor(0xFFEFEAF7);
         key.setHintTextColor(0xFF7F7890);
         key.setInputType(InputType.TYPE_CLASS_TEXT);
         root.addView(key);
 
         final EditText value = new EditText(this);
-        value.setHint("the text it becomes");
+        value.setHint(Str.t(this, "phrase_value"));
         value.setTextColor(0xFFEFEAF7);
         value.setHintTextColor(0xFF7F7890);
         value.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         root.addView(value);
 
         Button add = new Button(this);
-        add.setText("Add phrase");
+        add.setText(Str.t(this, "phrase_add"));
         add.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -245,15 +251,60 @@ public class SettingsActivity extends Activity {
         } catch (Throwable ignored) {
         }
         if (selected) {
-            statusView.setText("\u2705  GhostKeys is your keyboard");
+            statusView.setText(Str.t(this, "status_ready"));
             statusView.setTextColor(0xFF3ECF8E);
         } else if (enabled) {
-            statusView.setText("\u26A0\uFE0F  Enabled, but not selected. Tap Choose keyboard.");
+            statusView.setText(Str.t(this, "status_enabled"));
             statusView.setTextColor(0xFFFFB454);
         } else {
-            statusView.setText("\u26A0\uFE0F  Not enabled yet. Tap Enable keyboard, then pick GhostKeys.");
+            statusView.setText(Str.t(this, "status_off"));
             statusView.setTextColor(0xFFFFB454);
         }
+    }
+
+    private void addRadio(RadioGroup group, int id, String text, boolean checked) {
+        RadioButton rb = new RadioButton(this);
+        rb.setText(text);
+        rb.setTextColor(0xFFEFEAF7);
+        rb.setTextSize(15);
+        rb.setId(id);
+        rb.setChecked(checked);
+        group.addView(rb);
+    }
+
+    private void slider(final String key, final int min, final int max, int value,
+                        final String suffix, final int step) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView shown = new TextView(this);
+        shown.setTextSize(13);
+        shown.setTextColor(0xFF9E97AE);
+        shown.setText(value + " " + suffix);
+        box.addView(shown);
+
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max - min);
+        bar.setProgress(value - min);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                int v = min + p;
+                if (step > 0) v = min + Math.round((float) (v - min) / step) * step;
+                shown.setText(v + " " + suffix);
+                Prefs.set(SettingsActivity.this, key, v);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        box.addView(bar);
+        root.addView(box);
     }
 
     private void refreshPhrases() {
@@ -262,7 +313,7 @@ public class SettingsActivity extends Activity {
         Map<String, String> all = phrases.all();
         if (all.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("No phrases yet");
+            empty.setText(Str.t(this, "phrase_empty"));
             empty.setTextSize(13);
             empty.setTextColor(0xFF7F7890);
             phraseList.addView(empty);
@@ -295,12 +346,13 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private Switch toggle(String text, final String key, boolean value) {
+    private Switch toggle(final String key, boolean value) {
         Switch s = new Switch(this);
-        s.setText(text);
+        s.setText(Str.t(this, key));
         s.setTextSize(15);
         s.setTextColor(0xFFEFEAF7);
         s.setChecked(value);
+        s.setPadding(0, dp(6), 0, dp(6));
         s.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
@@ -310,12 +362,13 @@ public class SettingsActivity extends Activity {
         return s;
     }
 
-    private TextView label(String s) {
+    private TextView section(String key) {
         TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(15);
+        t.setText(Str.t(this, key));
+        t.setTextSize(16);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setTextColor(0xFFB9A8FF);
-        t.setPadding(0, dp(24), 0, dp(6));
+        t.setPadding(0, dp(26), 0, dp(6));
         return t;
     }
 }

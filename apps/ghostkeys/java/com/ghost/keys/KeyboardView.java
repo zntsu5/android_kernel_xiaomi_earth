@@ -81,6 +81,11 @@ public class KeyboardView extends View {
     private Runnable longPressRunnable;
 
     private float keyH, gap, side, bottomPad, stripH, density;
+    private float radiusPx, labelPx;
+    private boolean borders;
+    private int hapticMs, longPressMs;
+    private boolean glideOn, swipeOn;
+    private android.os.Vibrator vib;
     private final RectF clipBtn = new RectF();
     private final RectF hideBtn = new RectF();
     private final RectF emojiBtn = new RectF();
@@ -90,7 +95,8 @@ public class KeyboardView extends View {
     public KeyboardView(Context c) {
         super(c);
         density = getResources().getDisplayMetrics().density;
-        gap = 4 * density;
+        gap = Prefs.gapDp(c) * density;
+        vib = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         side = 4 * density;
         bottomPad = 8 * density;
         stripH = 40 * density;
@@ -112,6 +118,14 @@ public class KeyboardView extends View {
         keyH = Prefs.keyHeightDp(c) * density;
         haptics = Prefs.haptics(c);
         accent = Prefs.accent(c);
+        gap = Prefs.gapDp(c) * density;
+        radiusPx = Prefs.radius(c) * density;
+        labelPx = Prefs.labelSize(c) * density;
+        borders = Prefs.borders(c);
+        hapticMs = Prefs.hapticMs(c);
+        longPressMs = Prefs.longPressMs(c);
+        glideOn = Prefs.glide(c);
+        swipeOn = Prefs.swipeLang(c);
         requestLayout();
         invalidate();
     }
@@ -335,8 +349,15 @@ public class KeyboardView extends View {
         if (k.action == Layouts.A_SHIFT && shift) fill = accent;
 
         keyPaint.setColor(fill);
-        float rad = Math.min(r.height(), r.width()) * 0.26f;
+        float rad = Math.min(radiusPx, Math.min(r.height(), r.width()) / 2f);
         c.drawRoundRect(r, rad, rad, keyPaint);
+        if (borders && k.style != Layouts.T_ACCENT) {
+            keyPaint.setStyle(Paint.Style.STROKE);
+            keyPaint.setStrokeWidth(1 * density);
+            keyPaint.setColor(color(0xFF3A3844, 0xFFD2CDDF));
+            c.drawRoundRect(r, rad, rad, keyPaint);
+            keyPaint.setStyle(Paint.Style.FILL);
+        }
 
         boolean onAccent = k.style == Layouts.T_ACCENT || (k.action == Layouts.A_SHIFT && shift);
         int fg = onAccent ? 0xFFFFFFFF : color(0xFFEFEAF7, 0xFF1B1A20);
@@ -361,7 +382,7 @@ public class KeyboardView extends View {
 
         float size = k.style == Layouts.T_SPECIAL
                 ? Math.min(keyH * 0.30f, r.width() * 0.42f)
-                : Math.min(keyH * 0.42f, r.width() * 0.62f);
+                : Math.min(labelPx, r.width() * 0.62f);
         text.setColor(fg);
         text.setTextSize(size);
         float cy = r.centerY() - (text.descent() + text.ascent()) / 2f + keyH * 0.06f;
@@ -465,8 +486,15 @@ public class KeyboardView extends View {
                     downY = y;
                     if (pressed >= 0) {
                         if (haptics) {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
-                                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                            if (vib != null && hapticMs > 0) {
+                                try {
+                                    vib.vibrate(hapticMs);
+                                } catch (Throwable ignored) {
+                                }
+                            } else {
+                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
+                                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                            }
                         }
                         invalidate();
                         final Layouts.Key k = keys.get(pressed);
@@ -493,7 +521,7 @@ public class KeyboardView extends View {
                                     }
                                 }
                             };
-                            handler.postDelayed(longPressRunnable, 380);
+                            handler.postDelayed(longPressRunnable, Math.max(150, longPressMs));
                         }
                     }
                     return true;
@@ -513,7 +541,7 @@ public class KeyboardView extends View {
                         moved = true;
                         if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     }
-                    int hit = hitTest(x, y);
+                    int hit = glideOn ? hitTest(x, y) : -1;
                     if (hit >= 0) {
                         Layouts.Key hk = keys.get(hit);
                         if (hk.style == Layouts.T_NORMAL && hk.label.length() == 1
@@ -532,7 +560,7 @@ public class KeyboardView extends View {
                             }
                         }
                     }
-                    if (pressed >= 0 && pressed < keys.size()
+                    if (swipeOn && pressed >= 0 && pressed < keys.size()
                             && keys.get(pressed).style == Layouts.T_SPACE && !swiped) {
                         if (Math.abs(x - downX) > 40 * density) {
                             swiped = true;

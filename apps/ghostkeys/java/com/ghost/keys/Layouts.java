@@ -75,8 +75,12 @@ public class Layouts {
     }
 
     public static Layout english() {
+        return english(true);
+    }
+
+    public static Layout english(boolean numbers) {
         Layout l = new Layout("en", "English", false, 200);
-        l.row(letters("1234567890", 20));
+        if (numbers) l.row(letters("1234567890", 20));
         l.row(letters("qwertyuiop", 20));
         List<Key> r3 = new ArrayList<>();
         r3.add(sp(10, T_NORMAL, A_NONE, ""));
@@ -100,10 +104,14 @@ public class Layouts {
     }
 
     public static Layout arabic() {
+        return arabic(true);
+    }
+
+    public static Layout arabic(boolean numbers) {
         Layout l = new Layout("ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", true, 220);
         List<Key> nums = letters("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660", 20);
-        nums.add(new Key("@", "@"));
-        l.row(nums);
+        nums.add(new Key("@", 20, T_NORMAL, A_AT));
+        if (numbers) l.row(nums);
         l.row(letters("\u0636\u0635\u062B\u0642\u0641\u063A\u0639\u0647\u062E\u062D\u062C", 20));
         l.row(letters("\u0634\u0633\u064A\u0628\u0644\u0627\u062A\u0646\u0645\u0643\u0637", 20));
         List<Key> r4 = new ArrayList<>();

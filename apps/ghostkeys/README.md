@@ -33,10 +33,16 @@ clipboard history that never expires.
   field you were typing in
 - email: tapping at sign offers gmail.com, yahoo.com, outlook.com and friends
 
-## Look
+## Look and feel
+- the app speaks Arabic and English, follows the system by default and can
+  be pinned to either
 - dark, light or follow system, five accent colours
-- keyboard height, haptics, click sound, key magnification, auto capital
-- no dependencies, about 41 KB
+- keyboard height, corner roundness, gap between keys, letter size, outlines
+- vibration with a length you choose, click sound, key magnification
+- suggestions, auto capital, glide typing, spacebar swipe and the number row
+  can each be switched off
+- long press delay
+- no dependencies, about 45 KB
 
 ## Build
 

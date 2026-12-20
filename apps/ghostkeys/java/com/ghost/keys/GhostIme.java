@@ -39,8 +39,8 @@ public class GhostIme extends InputMethodService
     private Suggestions sugg;
     private ClipboardManager cm;
 
-    private final Layouts.Layout en = Layouts.english();
-    private final Layouts.Layout ar = Layouts.arabic();
+    private Layouts.Layout en = Layouts.english();
+    private Layouts.Layout ar = Layouts.arabic();
     private final Layouts.Layout sym = Layouts.symbols();
     private final Layouts.Layout sym2 = Layouts.symbols2();
     private final Layouts.Layout har = Layouts.harakat();
@@ -76,6 +76,7 @@ public class GhostIme extends InputMethodService
         root = new FrameLayout(this);
         panel = null;
         panelList = null;
+        rebuildLayouts();
         kv = new KeyboardView(this);
         kv.setListener(this);
         kv.setLayout(arabic ? ar : en);
@@ -93,6 +94,7 @@ public class GhostIme extends InputMethodService
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             int mode = Prefs.theme(this);
             dark = mode == Prefs.THEME_DARK || (mode == Prefs.THEME_SYSTEM && systemDark);
+            rebuildLayouts();
             if (kv != null) {
                 kv.applyPrefs();
                 kv.setDark(dark);
@@ -216,9 +218,14 @@ public class GhostIme extends InputMethodService
         }
     }
 
+    private void rebuildLayouts() {
+        en = Layouts.english(Prefs.numbers(this));
+        ar = Layouts.arabic(Prefs.numbers(this));
+    }
+
     private void updateSuggestions() {
         if (kv == null) return;
-        if (word.isEmpty()) {
+        if (!Prefs.suggestions(this) || word.isEmpty()) {
             kv.setSuggestions(null);
         } else {
             kv.setSuggestions(sugg.query(word, 3));
@@ -450,10 +457,10 @@ public class GhostIme extends InputMethodService
         head.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText(kind == PANEL_EMOJI ? "Emoji"
-                : kind == PANEL_EDIT ? "Edit"
-                : kind == PANEL_CALC ? "Calculator"
-                : kind == PANEL_EMAIL ? "Email" : "Clipboard");
+        title.setText(Str.t(this, kind == PANEL_EMOJI ? "p_emoji"
+                : kind == PANEL_EDIT ? "p_edit"
+                : kind == PANEL_CALC ? "p_calc"
+                : kind == PANEL_EMAIL ? "p_email" : "p_clip"));
         title.setTextSize(15);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
@@ -461,7 +468,7 @@ public class GhostIme extends InputMethodService
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView settings = new TextView(this);
-        settings.setText("Settings");
+        settings.setText(Str.t(this, "p_settings"));
         settings.setTextSize(13);
         settings.setPadding(dp(10), dp(6), dp(10), dp(6));
         settings.setTextColor(dark ? 0xFFB9A8FF : 0xFF6750A4);
@@ -475,7 +482,7 @@ public class GhostIme extends InputMethodService
 
         if (kind == PANEL_CLIPS) {
             TextView clear = new TextView(this);
-            clear.setText("Clear");
+            clear.setText(Str.t(this, "p_clear"));
             clear.setTextSize(13);
             clear.setPadding(dp(10), dp(6), dp(10), dp(6));
             clear.setTextColor(dark ? 0xFFB9A8FF : 0xFF6750A4);
@@ -641,7 +648,8 @@ public class GhostIme extends InputMethodService
     private void refreshEdit() {
         if (panelList == null) return;
         panelList.removeAllViews();
-        String[] labels = {"Copy", "Cut", "Paste", "Select all", "Undo", "\u25C0", "\u25B6"};
+        String[] labels = {Str.t(this, "p_copy"), Str.t(this, "p_cut"), Str.t(this, "p_paste"),
+                Str.t(this, "p_select"), Str.t(this, "p_undo"), "\u25C0", "\u25B6"};
         LinearLayout row = null;
         for (int i = 0; i < labels.length; i++) {
             if (i % 4 == 0) {
@@ -738,7 +746,7 @@ public class GhostIme extends InputMethodService
         List<String> items = store.list();
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("Nothing saved yet");
+            empty.setText(Str.t(this, "p_empty"));
             empty.setTextSize(13);
             empty.setPadding(dp(4), dp(16), dp(4), dp(4));
             empty.setTextColor(dark ? 0xFF8F88A0 : 0xFF6E6880);
@@ -786,7 +794,7 @@ public class GhostIme extends InputMethodService
         List<String> recent = recents();
         if (!recent.isEmpty()) {
             TextView h = new TextView(this);
-            h.setText("Recent");
+            h.setText(Str.t(this, "p_recent"));
             h.setTextSize(12);
             h.setPadding(dp(4), dp(4), dp(4), dp(2));
             h.setTextColor(dark ? 0xFF8F88A0 : 0xFF6E6880);
