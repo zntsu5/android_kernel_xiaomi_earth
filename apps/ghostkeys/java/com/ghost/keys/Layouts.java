@@ -195,6 +195,13 @@ public class Layouts {
         ALT.put("\u0669", new String[]{"("});
         ALT.put("\u0660", new String[]{")"});
         ALT.put("\u0627", new String[]{"\u0623", "\u0625", "\u0622"});
+        ALT.put("\u064A", new String[]{"\u0626", "\u0649"});
+        ALT.put("\u0626", new String[]{"\u064A", "\u0649"});
+        ALT.put("\u0649", new String[]{"\u064A", "\u0626"});
+        ALT.put("\u0648", new String[]{"\u0624"});
+        ALT.put("\u0624", new String[]{"\u0648"});
+        ALT.put("\u0647", new String[]{"\u0629"});
+        ALT.put("\u0629", new String[]{"\u0647"});
         ALT.put("\u0644", new String[]{"\u0644\u0627"});
         ALT.put(".", new String[]{"\u2026"});
         ALT.put(",", new String[]{"\u060C"});
