@@ -52,6 +52,7 @@ public class KeyboardView extends View {
     private final List<Layouts.Key> keys = new ArrayList<>();
     private final List<String> suggestions = new ArrayList<>();
     private final List<RectF> suggRects = new ArrayList<>();
+    private float viewWidth;
 
     private int pressed = -1;
     private boolean shift;
@@ -167,6 +168,7 @@ public class KeyboardView extends View {
         settingsBtn.set(emojiBtn.left - iconW, hideBtn.top, emojiBtn.left, hideBtn.bottom);
         editBtn.set(settingsBtn.left - iconW, hideBtn.top, settingsBtn.left, hideBtn.bottom);
 
+        viewWidth = w;
         layoutSuggestions();
 
         float unit = usable / Math.max(1, layout.units);
@@ -192,8 +194,12 @@ public class KeyboardView extends View {
             bg.setColor(color(0xFF121116, 0xFFEFEDF4));
             c.drawRect(0, 0, getWidth(), getHeight(), bg);
             if (layout == null) return;
-            drawStrip(c);
             for (int i = 0; i < rects.size(); i++) drawKey(c, i);
+            try {
+                drawStrip(c);
+            } catch (Throwable t) {
+                Log.w(TAG, "strip failed", t);
+            }
             if (gliding) drawTrail(c);
             if (bubbleIndex >= 0) drawBubble(c);
             if (popupVisible) drawPopup(c);
@@ -207,7 +213,7 @@ public class KeyboardView extends View {
         if (suggestions == null || suggestions.isEmpty()) return;
         int n = Math.min(3, suggestions.size());
         float left = 6 * density;
-        float right = getWidth() - 6 * density;
+        float right = (viewWidth > 0 ? viewWidth : getWidth()) - 6 * density;
         if (right <= left) return;
         float gap = 5 * density;
         float w = (right - left - gap * (n - 1)) / n;
@@ -218,7 +224,8 @@ public class KeyboardView extends View {
     }
 
     private void drawStrip(Canvas c) {
-        for (int i = 0; i < suggestions.size() && i < 3; i++) {
+        int shown = Math.min(Math.min(suggestions.size(), suggRects.size()), 3);
+        for (int i = 0; i < shown; i++) {
             RectF r = suggRects.get(i);
             RectF chip = new RectF(r.left + 3 * density, r.top + 6 * density,
                     r.right - 3 * density, r.bottom - 6 * density);
