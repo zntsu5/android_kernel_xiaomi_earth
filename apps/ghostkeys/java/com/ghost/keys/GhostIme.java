@@ -76,6 +76,7 @@ public class GhostIme extends InputMethodService
         kv = new KeyboardView(this);
         kv.setListener(this);
         kv.setLayout(arabic ? ar : en);
+        kv.setLanguage(arabic ? "\u0639" : "EN");
         root.addView(kv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return root;
@@ -310,6 +311,7 @@ public class GhostIme extends InputMethodService
         if (kv != null) {
             kv.setLayout(arabic ? ar : en);
             kv.setSuggestions(null);
+            kv.setLanguage(arabic ? "\u0639" : "EN");
         }
     }
 

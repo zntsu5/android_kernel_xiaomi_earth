@@ -66,6 +66,8 @@ public class KeyboardView extends View {
     private boolean popupShown;
     private int bubbleIndex = -1;
     private boolean gliding;
+    private int swipeDir;
+    private String langLabel = "";
     private final StringBuilder glidePath = new StringBuilder();
     private final List<Float> trailX = new ArrayList<>();
     private final List<Float> trailY = new ArrayList<>();
@@ -208,6 +210,7 @@ public class KeyboardView extends View {
             } catch (Throwable t) {
                 Log.w(TAG, "strip failed", t);
             }
+            if (swipeDir != 0) drawSwipeHint(c);
             if (gliding) drawTrail(c);
             if (bubbleIndex >= 0) drawBubble(c);
             if (popupVisible) drawPopup(c);
@@ -252,6 +255,15 @@ public class KeyboardView extends View {
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
 
         if (suggestions != null && !suggestions.isEmpty()) return;
+
+        if (langLabel != null && !langLabel.isEmpty()) {
+            text.setColor(color(0xFF7F7890, 0xFF8A83A0));
+            text.setTextSize(12 * density);
+            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            float ly = stripH / 2f - (text.descent() + text.ascent()) / 2f;
+            c.drawText(langLabel, 12 * density, ly, text);
+            text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        }
 
         float s = 7 * density;
         int fg = color(0xFF9E97AE, 0xFF6E6880);
@@ -505,11 +517,12 @@ public class KeyboardView extends View {
                             }
                         }
                     }
-                    if (pressed >= 0 && keys.get(pressed).style == Layouts.T_SPACE && !swiped) {
-                        if (Math.abs(x - downX) > 30 * density) {
+                    if (pressed >= 0 && pressed < keys.size()
+                            && keys.get(pressed).style == Layouts.T_SPACE && !swiped) {
+                        if (Math.abs(x - downX) > 40 * density) {
                             swiped = true;
-                            if (listener != null) listener.onLanguageSwitch(x > downX ? 1 : -1);
-                            pressed = -1;
+                            swipeDir = x > downX ? 1 : -1;
+                            invalidate();
                         }
                     }
                     return true;
@@ -518,6 +531,15 @@ public class KeyboardView extends View {
                     if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
                     bubbleIndex = -1;
+                    if (swipeDir != 0) {
+                        int d = swipeDir;
+                        swipeDir = 0;
+                        swiped = false;
+                        pressed = -1;
+                        invalidate();
+                        if (listener != null) listener.onLanguageSwitch(d);
+                        return true;
+                    }
                     if (gliding) {
                         gliding = false;
                         String path = glidePath.toString();
@@ -560,6 +582,7 @@ public class KeyboardView extends View {
                     stopRepeat();
                     popupVisible = false;
                     bubbleIndex = -1;
+                    swipeDir = 0;
                     pressed = -1;
                     popupShown = false;
                     invalidate();
@@ -594,6 +617,28 @@ public class KeyboardView extends View {
             invalidate();
         } catch (Throwable t) {
             Log.w(TAG, "popup failed", t);
+        }
+    }
+
+    public void setLanguage(String label) {
+        langLabel = label == null ? "" : label;
+        invalidate();
+    }
+
+    private void drawSwipeHint(Canvas c) {
+        for (int i = 0; i < keys.size(); i++) {
+            if (keys.get(i).style != Layouts.T_SPACE) continue;
+            RectF r = rects.get(i);
+            keyPaint.setColor(accent);
+            keyPaint.setAlpha(90);
+            c.drawRoundRect(r, 8 * density, 8 * density, keyPaint);
+            keyPaint.setAlpha(255);
+            text.setColor(accent);
+            text.setTextSize(Math.min(keyH * 0.5f, r.width() * 0.2f));
+            String mark = swipeDir > 0 ? "\u21C4" : "\u21C4";
+            float cy = r.centerY() - (text.descent() + text.ascent()) / 2f;
+            c.drawText(mark, r.centerX(), cy, text);
+            break;
         }
     }
 
