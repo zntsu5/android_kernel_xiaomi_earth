@@ -167,12 +167,7 @@ public class KeyboardView extends View {
         settingsBtn.set(emojiBtn.left - iconW, hideBtn.top, emojiBtn.left, hideBtn.bottom);
         editBtn.set(settingsBtn.left - iconW, hideBtn.top, settingsBtn.left, hideBtn.bottom);
 
-        float suggLeft = side + 4 * density;
-        float suggRight = editBtn.left - 4 * density;
-        float sw = Math.max(1, (suggRight - suggLeft) / 3f);
-        for (int i = 0; i < 3; i++) {
-            suggRects.add(new RectF(suggLeft + i * sw, 0, suggLeft + (i + 1) * sw, stripH));
-        }
+        layoutSuggestions();
 
         float unit = usable / Math.max(1, layout.units);
         for (List<Layouts.Key> row : layout.rows) {
@@ -207,6 +202,21 @@ public class KeyboardView extends View {
         }
     }
 
+    private void layoutSuggestions() {
+        suggRects.clear();
+        if (suggestions == null || suggestions.isEmpty()) return;
+        int n = Math.min(3, suggestions.size());
+        float left = 6 * density;
+        float right = getWidth() - 6 * density;
+        if (right <= left) return;
+        float gap = 5 * density;
+        float w = (right - left - gap * (n - 1)) / n;
+        for (int i = 0; i < n; i++) {
+            float l = left + i * (w + gap);
+            suggRects.add(new RectF(l, 4 * density, l + w, stripH - 4 * density));
+        }
+    }
+
     private void drawStrip(Canvas c) {
         for (int i = 0; i < suggestions.size() && i < 3; i++) {
             RectF r = suggRects.get(i);
@@ -225,6 +235,8 @@ public class KeyboardView extends View {
             c.drawText(s, r.centerX(), cy, text);
         }
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+
+        if (suggestions != null && !suggestions.isEmpty()) return;
 
         float s = 7 * density;
         int fg = color(0xFF9E97AE, 0xFF6E6880);

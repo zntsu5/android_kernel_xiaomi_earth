@@ -1,10 +1,13 @@
 package com.ghost.keys;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.provider.Settings;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.inputmethod.InputMethodManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -28,6 +31,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout root;
     private LinearLayout phraseList;
     private Phrases phrases;
+    private TextView statusView;
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -46,10 +50,61 @@ public class SettingsActivity extends Activity {
         scroll.addView(root);
 
         TextView title = new TextView(this);
-        title.setText("GhostKeys settings");
-        title.setTextSize(22);
+        title.setText("GhostKeys");
+        title.setTextSize(26);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         title.setTextColor(0xFFEFEAF7);
         root.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Keyboard with no language key, endless clipboard and glide typing");
+        subtitle.setTextSize(13);
+        subtitle.setTextColor(0xFF8F88A0);
+        subtitle.setPadding(0, dp(2), 0, dp(14));
+        root.addView(subtitle);
+
+        statusView = new TextView(this);
+        statusView.setTextSize(14);
+        statusView.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setCornerRadius(dp(14));
+        sbg.setColor(0xFF24232A);
+        statusView.setBackground(sbg);
+        root.addView(statusView);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(10), 0, 0);
+
+        Button enable = new Button(this);
+        enable.setText("Enable keyboard");
+        enable.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        buttons.addView(enable, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button choose = new Button(this);
+        choose.setText("Choose keyboard");
+        choose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showInputMethodPicker();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        buttons.addView(choose, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(buttons);
 
         root.addView(label("Keyboard height"));
         final TextView heightValue = new TextView(this);
@@ -170,6 +225,35 @@ public class SettingsActivity extends Activity {
 
         refreshPhrases();
         setContentView(scroll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateStatus();
+    }
+
+    private void updateStatus() {
+        if (statusView == null) return;
+        boolean enabled = false;
+        boolean selected = false;
+        try {
+            String e = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS);
+            String d = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+            enabled = e != null && e.contains(getPackageName());
+            selected = d != null && d.contains(getPackageName());
+        } catch (Throwable ignored) {
+        }
+        if (selected) {
+            statusView.setText("\u2705  GhostKeys is your keyboard");
+            statusView.setTextColor(0xFF3ECF8E);
+        } else if (enabled) {
+            statusView.setText("\u26A0\uFE0F  Enabled, but not selected. Tap Choose keyboard.");
+            statusView.setTextColor(0xFFFFB454);
+        } else {
+            statusView.setText("\u26A0\uFE0F  Not enabled yet. Tap Enable keyboard, then pick GhostKeys.");
+            statusView.setTextColor(0xFFFFB454);
+        }
     }
 
     private void refreshPhrases() {

@@ -8,7 +8,7 @@
 
     <application
         android:label="@string/app_name"
-        android:icon="@drawable/ic_app"
+        android:icon="@drawable/ic_launcher"
         android:allowBackup="false">
 
         <service
@@ -27,6 +27,12 @@
         <activity
             android:name=".SettingsActivity"
             android:label="@string/app_name"
-            android:exported="true" />
+            android:icon="@drawable/ic_launcher"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
