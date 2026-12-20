@@ -1,6 +1,6 @@
 id=bootstate_tune
 name=GhostTune
-version=v15.0
-versionCode=15
+version=v16.0
+versionCode=16
 author=ghost
-description=Memory and power tuning for 3 GB devices: lz4hc zram with no I/O scheduler, cached-app freezer, THP madvise and a CPU min-frequency guard. Also hides /data/adb from app processes and keeps the security patch consistent across property, framework and attestation.
+description=Memory and power tuning for 3 GB devices: 2 GB lz4 zram with no I/O scheduler, cached-app freezer, THP madvise and a CPU min-frequency guard. Also hides /data/adb from app processes and keeps the security patch consistent across property, framework and attestation.
