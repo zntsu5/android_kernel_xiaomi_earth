@@ -307,8 +307,12 @@ public class KeyboardView extends View {
 
         String[] alts = Layouts.alts(k.label);
         if (alts != null && alts.length > 0 && k.style == Layouts.T_NORMAL) {
-            String mark = alts[0];
-            if (alts.length > 1 && (mark.length() + alts[1].length()) <= 2) mark = mark + alts[1];
+            StringBuilder mb = new StringBuilder();
+            for (String alt : alts) {
+                if (mb.length() + alt.length() > 3) break;
+                mb.append(alt);
+            }
+            String mark = mb.toString();
             hint.setColor(color(0xFF7F7890, 0xFF8A83A0));
             hint.setTextSize(Math.min(keyH * 0.21f, r.width() * 0.24f));
             float hy = r.top + hint.getTextSize() + 2 * density;
