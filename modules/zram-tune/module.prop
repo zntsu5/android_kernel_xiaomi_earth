@@ -1,0 +1,6 @@
+id=zram_tune
+name=ZRAM Tune for 3GB
+version=v1.0
+versionCode=1
+author=zntsu5
+description=Caps zram at 2GB with lz4, page-cluster 0, swappiness 100. Built for the 3GB earth.
