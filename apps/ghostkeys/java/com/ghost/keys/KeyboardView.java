@@ -462,14 +462,15 @@ public class KeyboardView extends View {
                     int hit = hitTest(x, y);
                     if (hit >= 0) {
                         Layouts.Key hk = keys.get(hit);
-                        if (hk.style == Layouts.T_NORMAL && hk.label.length() == 1) {
+                        if (hk.style == Layouts.T_NORMAL && hk.label.length() == 1
+                                && Character.isLetter(hk.label.charAt(0))) {
                             char ch = hk.label.charAt(0);
                             if (glidePath.length() == 0
                                     || glidePath.charAt(glidePath.length() - 1) != ch) {
                                 glidePath.append(ch);
                                 trailX.add(x);
                                 trailY.add(y);
-                                if (glidePath.length() >= 2) {
+                                if (glidePath.length() >= 3) {
                                     gliding = true;
                                     bubbleIndex = -1;
                                 }
@@ -478,7 +479,7 @@ public class KeyboardView extends View {
                         }
                     }
                     if (pressed >= 0 && keys.get(pressed).style == Layouts.T_SPACE && !swiped) {
-                        if (Math.abs(x - downX) > 50 * density) {
+                        if (Math.abs(x - downX) > 30 * density) {
                             swiped = true;
                             if (listener != null) listener.onLanguageSwitch(x > downX ? 1 : -1);
                         }
@@ -497,7 +498,7 @@ public class KeyboardView extends View {
                         trailY.clear();
                         pressed = -1;
                         invalidate();
-                        if (path.length() >= 2 && listener != null) listener.onGlide(path);
+                        if (path.length() >= 3 && listener != null) listener.onGlide(path);
                         return true;
                     }
                     if (popupVisible) {
@@ -511,10 +512,13 @@ public class KeyboardView extends View {
                     }
                     if (pressed >= 0 && !popupShown) {
                         Layouts.Key k = keys.get(pressed);
+                        boolean farDrag = Math.abs(x - downX) > 40 * density;
+                        boolean pageKey = k.action == Layouts.A_SYM || k.action == Layouts.A_SYM2
+                                || k.action == Layouts.A_HAR || k.action == Layouts.A_ALPHA;
                         if (k.style == Layouts.T_SPACE) {
                             if (!swiped && listener != null) listener.onText(" ");
                         } else if (k.action != Layouts.A_BACKSPACE) {
-                            handleKey(k);
+                            if (!(farDrag && pageKey)) handleKey(k);
                         }
                     }
                     pressed = -1;
