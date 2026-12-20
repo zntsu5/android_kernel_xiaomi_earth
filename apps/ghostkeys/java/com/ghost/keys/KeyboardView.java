@@ -125,6 +125,14 @@ public class KeyboardView extends View {
     public void setLayout(Layouts.Layout l) {
         layout = l;
         shift = false;
+        pressed = -1;
+        bubbleIndex = -1;
+        popupVisible = false;
+        popupShown = false;
+        gliding = false;
+        glidePath.setLength(0);
+        trailX.clear();
+        trailY.clear();
         requestLayout();
         invalidate();
     }
@@ -501,6 +509,7 @@ public class KeyboardView extends View {
                         if (Math.abs(x - downX) > 30 * density) {
                             swiped = true;
                             if (listener != null) listener.onLanguageSwitch(x > downX ? 1 : -1);
+                            pressed = -1;
                         }
                     }
                     return true;
@@ -529,7 +538,7 @@ public class KeyboardView extends View {
                         if (listener != null) listener.onText(alt);
                         return true;
                     }
-                    if (pressed >= 0 && !popupShown) {
+                    if (pressed >= 0 && pressed < keys.size() && !popupShown) {
                         Layouts.Key k = keys.get(pressed);
                         boolean farDrag = Math.abs(x - downX) > 40 * density;
                         boolean pageKey = k.action == Layouts.A_SYM || k.action == Layouts.A_SYM2
