@@ -22,6 +22,9 @@ public class Layouts {
     public static final int A_HAR = 7;
     public static final int A_AT = 8;
     public static final int A_CALC = 9;
+    public static final int A_LEFT = 10;
+    public static final int A_RIGHT = 11;
+    public static final int A_VOICE = 12;
 
     public static class Key {
         public String label;
@@ -109,21 +112,23 @@ public class Layouts {
 
     public static Layout arabic(boolean numbers) {
         Layout l = new Layout("ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", true, 220);
-        List<Key> nums = letters("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660", 20);
-        nums.add(new Key("@", 20, T_NORMAL, A_AT));
-        if (numbers) l.row(nums);
+        List<Key> r1 = letters("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660", 20);
+        r1.add(new Key("@", 20, T_NORMAL, A_AT));
+        if (numbers) l.row(r1);
+
         l.row(letters("\u0636\u0635\u062B\u0642\u0641\u063A\u0639\u0647\u062E\u062D\u062C", 20));
         l.row(letters("\u0634\u0633\u064A\u0628\u0644\u0627\u062A\u0646\u0645\u0643\u0637", 20));
+
         List<Key> r4 = new ArrayList<>();
-        r4.add(sp(26, T_SPECIAL, A_SHIFT, ""));
-        r4.addAll(letters("\u0630\u0621\u0631\u0648\u0632\u0638\u062F", 24));
-        r4.add(sp(26, T_SPECIAL, A_BACKSPACE, ""));
+        r4.addAll(letters("\u0630\u0626\u0621\u0624\u0631\u0649\u0629\u0648\u0632\u0638\u062F", 17.818f));
+        r4.add(sp(24, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r4);
+
         List<Key> r5 = new ArrayList<>();
-        r5.add(sp(22, T_SPECIAL, A_HAR, "\u0651"));
-        r5.add(sp(30, T_SPECIAL, A_SYM, "?123"));
+        r5.add(sp(24, T_SPECIAL, A_SYM2, "@?"));
+        r5.add(sp(26, T_SPECIAL, A_SYM, "123"));
         r5.add(new Key("\u060C", "\u060C"));
-        r5.add(sp(88, T_SPACE, A_NONE, ""));
+        r5.add(sp(90, T_SPACE, A_NONE, ""));
         r5.add(new Key(".", "."));
         r5.add(sp(40, T_ACCENT, A_ENTER, ""));
         l.row(r5);
@@ -160,7 +165,7 @@ public class Layouts {
         List<Key> r5 = new ArrayList<>();
         r5.add(sp(26, T_SPECIAL, A_ALPHA, "ABC"));
         r5.add(sp(26, T_SPECIAL, A_SYM2, "=\\<"));
-        r5.add(new Key("\u060C", "\u060C"));
+        r5.add(sp(20, T_SPECIAL, A_HAR, "\u0651"));
         r5.add(sp(100, T_SPACE, A_NONE, ""));
         r5.add(new Key(".", "."));
         r5.add(sp(28, T_ACCENT, A_ENTER, ""));

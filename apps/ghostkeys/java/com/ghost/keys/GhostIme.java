@@ -6,6 +6,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.media.AudioManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
@@ -51,6 +54,7 @@ public class GhostIme extends InputMethodService
     private String calcExpr = "";
     private String calcResult = "";
     private TextView calcView;
+    private SpeechRecognizer recognizer;
     private long lastSpace;
 
     @Override
@@ -115,6 +119,12 @@ public class GhostIme extends InputMethodService
     @Override
     public void onFinishInputView(boolean finishingInput) {
         super.onFinishInputView(finishingInput);
+        if (recognizer != null) {
+            try {
+                recognizer.cancel();
+            } catch (Throwable ignored) {
+            }
+        }
         if (cm != null) cm.removePrimaryClipChangedListener(this);
     }
 
@@ -300,6 +310,15 @@ public class GhostIme extends InputMethodService
                 break;
             case Layouts.A_CALC:
                 togglePanel(PANEL_CALC);
+                break;
+            case Layouts.A_LEFT:
+                if (ic != null) arrow(ic, KeyEvent.KEYCODE_DPAD_LEFT);
+                break;
+            case Layouts.A_RIGHT:
+                if (ic != null) arrow(ic, KeyEvent.KEYCODE_DPAD_RIGHT);
+                break;
+            case Layouts.A_VOICE:
+                startVoice();
                 break;
             default:
                 break;
@@ -712,6 +731,77 @@ public class GhostIme extends InputMethodService
             }
         } catch (Throwable e) {
             Log.w(TAG, "edit action failed", e);
+        }
+    }
+
+    private void startVoice() {
+        try {
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                Intent i = new Intent(this, SettingsActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return;
+            }
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                recognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override
+                    public void onReadyForSpeech(android.os.Bundle params) {
+                    }
+
+                    @Override
+                    public void onBeginningOfSpeech() {
+                    }
+
+                    @Override
+                    public void onRmsChanged(float rmsdB) {
+                    }
+
+                    @Override
+                    public void onBufferReceived(byte[] buffer) {
+                    }
+
+                    @Override
+                    public void onEndOfSpeech() {
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        Log.w(TAG, "voice error " + error);
+                    }
+
+                    @Override
+                    public void onResults(android.os.Bundle results) {
+                        try {
+                            ArrayList<String> list = results.getStringArrayList(
+                                    SpeechRecognizer.RESULTS_RECOGNITION);
+                            if (list != null && !list.isEmpty()) {
+                                String said = list.get(0);
+                                if (said != null && !said.isEmpty()) onText(said + " ");
+                            }
+                        } catch (Throwable e) {
+                            Log.w(TAG, "voice result failed", e);
+                        }
+                    }
+
+                    @Override
+                    public void onPartialResults(android.os.Bundle partial) {
+                    }
+
+                    @Override
+                    public void onEvent(int type, android.os.Bundle params) {
+                    }
+                });
+            }
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, arabic ? "ar-EG" : "en-US");
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            recognizer.startListening(i);
+        } catch (Throwable e) {
+            Log.w(TAG, "voice failed", e);
         }
     }
 

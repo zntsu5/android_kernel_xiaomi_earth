@@ -55,6 +55,10 @@ public class Str {
         add("glide", "Glide typing", "\u0627\u0644\u062A\u0645\u0631\u064A\u0631 \u0639\u0644\u0649 \u0627\u0644\u062D\u0631\u0648\u0641");
         add("swipe_lang", "Spacebar swipe changes language", "\u0633\u062D\u0628 \u0627\u0644\u0645\u0633\u0637\u0631\u0629 \u064A\u063A\u064A\u0631 \u0627\u0644\u0644\u063A\u0629");
         add("longpress", "Long press delay", "\u062A\u0623\u062E\u064A\u0631 \u0627\u0644\u0636\u063A\u0637 \u0627\u0644\u0645\u0637\u0648\u0651\u0644");
+        add("voice", "Voice typing", "\u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0628\u0627\u0644\u0635\u0648\u062A");
+        add("voice_grant", "Allow the microphone", "\u0627\u0644\u0633\u0645\u0627\u062D \u0628\u0627\u0644\u0645\u0627\u064A\u0643");
+        add("voice_ok", "Microphone allowed, tap the middle of the spacebar and speak",
+                "\u0627\u0644\u0645\u0627\u064A\u0643 \u0645\u0633\u0645\u0648\u062D\u060C \u0627\u0636\u063A\u0637 \u0648\u0633\u0637 \u0627\u0644\u0645\u0633\u0637\u0631\u0629 \u0648\u0627\u062A\u0643\u0644\u0645");
 
         add("phrases", "Quick phrases", "\u0627\u0644\u0627\u062E\u062A\u0635\u0627\u0631\u0627\u062A");
         add("phrases_hint", "Type the short word, press space, the long text appears",

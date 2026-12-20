@@ -1,5 +1,6 @@
 package com.ghost.keys;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -189,6 +190,19 @@ public class SettingsActivity extends Activity {
         root.addView(toggle("swipe_lang", Prefs.swipeLang(this)));
         root.addView(toggle("numbers", Prefs.numbers(this)));
         slider("long_press", 150, 700, Prefs.longPressMs(this), "ms", 50);
+
+        root.addView(section("voice"));
+        Button mic = new Button(this);
+        boolean granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        mic.setText(granted ? Str.t(this, "voice_ok") : Str.t(this, "voice_grant"));
+        mic.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7);
+            }
+        });
+        root.addView(mic);
 
         root.addView(section("phrases"));
         TextView hint = new TextView(this);

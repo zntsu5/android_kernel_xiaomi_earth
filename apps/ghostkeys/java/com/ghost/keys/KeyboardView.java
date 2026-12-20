@@ -366,10 +366,7 @@ public class KeyboardView extends View {
         if (k.action == Layouts.A_BACKSPACE) { drawIcon(c, r, fg, 1); return; }
         if (k.action == Layouts.A_ENTER) { drawIcon(c, r, fg, 2); return; }
         if (k.style == Layouts.T_SPACE) {
-            text.setColor(color(0xFF9E97AE, 0xFF6E6880));
-            text.setTextSize(Math.min(keyH * 0.26f, r.width() * 0.10f));
-            float sy = r.centerY() - (text.descent() + text.ascent()) / 2f;
-            c.drawText(layout.name, r.centerX(), sy, text);
+            drawSpaceContent(c, r, fg);
             return;
         }
 
@@ -401,6 +398,33 @@ public class KeyboardView extends View {
             float hy = r.top + hint.getTextSize() + 2 * density;
             c.drawText(mark, r.right - 5 * density, hy, hint);
         }
+    }
+
+    private void drawSpaceContent(Canvas c, RectF r, int fg) {
+        float d = density;
+        icon.setColor(fg);
+        icon.setStyle(Paint.Style.STROKE);
+        icon.setStrokeWidth(1.8f * d);
+        icon.setStrokeCap(Paint.Cap.ROUND);
+
+        float mx = r.centerX();
+        float my = r.centerY();
+        RectF mic = new RectF(mx - 3.2f * d, my - 8 * d, mx + 3.2f * d, my + 1.5f * d);
+        c.drawRoundRect(mic, 3.2f * d, 3.2f * d, icon);
+        RectF arc = new RectF(mx - 6.5f * d, my - 5 * d, mx + 6.5f * d, my + 6 * d);
+        c.drawArc(arc, 0, 180, false, icon);
+        c.drawLine(mx, my + 6 * d, mx, my + 10 * d, icon);
+
+        float ay = r.centerY();
+        float ax1 = r.left + r.width() * 0.13f;
+        float ax2 = r.right - r.width() * 0.13f;
+        float t = 4.5f * d;
+        c.drawLine(ax1 + t, ay - t, ax1 - t, ay, icon);
+        c.drawLine(ax1 - t, ay, ax1 + t, ay + t, icon);
+        c.drawLine(ax2 - t, ay - t, ax2 + t, ay, icon);
+        c.drawLine(ax2 + t, ay, ax2 - t, ay + t, icon);
+
+        icon.setStyle(Paint.Style.FILL);
     }
 
     private void drawIcon(Canvas c, RectF r, int fg, int which) {
@@ -503,12 +527,14 @@ public class KeyboardView extends View {
                             startRepeat();
                         }
                         final String[] alts = Layouts.alts(k.label);
-                        if ((alts != null && alts.length > 0) || k.action == Layouts.A_HAR) {
+                        if ((alts != null && alts.length > 0) || k.action == Layouts.A_HAR
+                                || k.action == Layouts.A_SYM) {
                             longPressRunnable = new Runnable() {
                                 @Override
                                 public void run() {
                                     if (pressed >= 0 && !moved) {
-                                        if (keys.get(pressed).action == Layouts.A_HAR) {
+                                        int act = keys.get(pressed).action;
+                                        if (act == Layouts.A_HAR || act == Layouts.A_SYM) {
                                             pressed = -1;
                                             invalidate();
                                             if (listener != null) listener.onCalcButton();
@@ -609,7 +635,7 @@ public class KeyboardView extends View {
                         boolean pageKey = k.action == Layouts.A_SYM || k.action == Layouts.A_SYM2
                                 || k.action == Layouts.A_HAR || k.action == Layouts.A_ALPHA;
                         if (k.style == Layouts.T_SPACE) {
-                            if (!swiped && listener != null) listener.onText(" ");
+                            if (!swiped && listener != null) spaceZone(rects.get(pressed), x);
                         } else if (k.action != Layouts.A_BACKSPACE) {
                             if (!(farDrag && pageKey)) handleKey(k);
                         }
@@ -683,6 +709,14 @@ public class KeyboardView extends View {
             c.drawText(mark, r.centerX(), cy, text);
             break;
         }
+    }
+
+    private void spaceZone(RectF r, float x) {
+        float f = (x - r.left) / Math.max(1f, r.width());
+        if (f < 0.20f) listener.onAction(Layouts.A_LEFT);
+        else if (f > 0.80f) listener.onAction(Layouts.A_RIGHT);
+        else if (f > 0.40f && f < 0.60f) listener.onAction(Layouts.A_VOICE);
+        else listener.onText(" ");
     }
 
     private int hitTest(float x, float y) {
