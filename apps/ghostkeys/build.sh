@@ -32,14 +32,14 @@ PY
 
 "$BT/zipalign" -f -p 4 build/app.apk build/aligned.apk
 
-if [ ! -f build/ghost.keystore ]; then
-    keytool -genkeypair -keystore build/ghost.keystore -alias ghost \
+if [ ! -f ghost.keystore ]; then
+    keytool -genkeypair -keystore ghost.keystore -alias ghost \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -storepass android -keypass android \
         -dname "CN=GhostKeys,O=Ghost,C=EG" >/dev/null 2>&1
 fi
 
-"$BT/apksigner" sign --ks build/ghost.keystore --ks-pass pass:android \
+"$BT/apksigner" sign --ks ghost.keystore --ks-pass pass:android \
     --key-pass pass:android --out build/GhostKeys.apk build/aligned.apk
 
 ls -l build/GhostKeys.apk
