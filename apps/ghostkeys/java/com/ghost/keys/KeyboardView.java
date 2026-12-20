@@ -34,6 +34,7 @@ public class KeyboardView extends View {
         void onEmojiButton();
         void onSettingsButton();
         void onEditButton();
+        void onCalcButton();
         void onGlide(String path);
         void onHideButton();
         void onSuggestion(String word);
@@ -85,6 +86,7 @@ public class KeyboardView extends View {
     private final RectF emojiBtn = new RectF();
     private final RectF settingsBtn = new RectF();
     private final RectF editBtn = new RectF();
+    private final RectF calcBtn = new RectF();
 
     public KeyboardView(Context c) {
         super(c);
@@ -177,6 +179,7 @@ public class KeyboardView extends View {
         emojiBtn.set(clipBtn.left - iconW, hideBtn.top, clipBtn.left, hideBtn.bottom);
         settingsBtn.set(emojiBtn.left - iconW, hideBtn.top, emojiBtn.left, hideBtn.bottom);
         editBtn.set(settingsBtn.left - iconW, hideBtn.top, settingsBtn.left, hideBtn.bottom);
+        calcBtn.set(editBtn.left - iconW, hideBtn.top, editBtn.left, hideBtn.bottom);
 
         viewWidth = w;
         layoutSuggestions();
@@ -309,6 +312,19 @@ public class KeyboardView extends View {
         float qy = editBtn.centerY();
         c.drawLine(qx - s * 0.75f, qy + s * 0.75f, qx + s * 0.7f, qy - s * 0.7f, icon);
         c.drawLine(qx - s * 0.75f, qy + s * 0.75f, qx - s * 0.2f, qy + s * 0.9f, icon);
+
+        float ax = calcBtn.centerX();
+        float ay = calcBtn.centerY();
+        RectF calcBody = new RectF(ax - s * 0.85f, ay - s, ax + s * 0.85f, ay + s);
+        c.drawRoundRect(calcBody, 2 * density, 2 * density, icon);
+        float dx = s * 0.45f;
+        float dy = s * 0.45f;
+        c.drawPoint(ax - dx, ay - dy, icon);
+        c.drawPoint(ax, ay - dy, icon);
+        c.drawPoint(ax + dx, ay - dy, icon);
+        c.drawPoint(ax - dx, ay + dy * 0.6f, icon);
+        c.drawPoint(ax, ay + dy * 0.6f, icon);
+        c.drawPoint(ax + dx, ay + dy * 0.6f, icon);
     }
 
     private void drawKey(Canvas c, int i) {
@@ -442,6 +458,8 @@ public class KeyboardView extends View {
                             if (listener != null) listener.onSettingsButton();
                         } else if (editBtn.contains(x, y)) {
                             if (listener != null) listener.onEditButton();
+                        } else if (calcBtn.contains(x, y)) {
+                            if (listener != null) listener.onCalcButton();
                         } else {
                             for (int i = 0; i < suggRects.size() && i < suggestions.size(); i++) {
                                 if (suggRects.get(i).contains(x, y)) {

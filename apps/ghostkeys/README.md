@@ -7,7 +7,8 @@ clipboard history that never expires.
 ## Typing
 - QWERTY and a full Arabic layout on a fixed column grid, so keys of the
   same size really are the same size in every row
-- numbers row on top, symbols on two pages, Arabic harakat page
+- numbers row on top, two symbol pages of punctuation, maths, arrows
+  and currency, Arabic harakat page
 - long press a key for its neighbour: hamza forms under alef, hamza on ya
   and alef maqsura under ya, hamza on waw under waw, ta marbuta under ha,
   lam alef under lam, shifted symbols under the digits
@@ -28,6 +29,9 @@ clipboard history that never expires.
 ## Panels
 - emoji, about 260 of them, with a recent row
 - edit panel: copy, cut, paste, select all, undo, cursor left and right
+- calculator: four functions, brackets, decimals, insert the result into the
+  field you were typing in
+- email: tapping at sign offers gmail.com, yahoo.com, outlook.com and friends
 
 ## Look
 - dark, light or follow system, five accent colours

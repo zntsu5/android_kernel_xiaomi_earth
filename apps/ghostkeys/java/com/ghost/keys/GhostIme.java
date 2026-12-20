@@ -48,6 +48,9 @@ public class GhostIme extends InputMethodService
     private boolean arabic;
     private boolean dark;
     private String word = "";
+    private String calcExpr = "";
+    private String calcResult = "";
+    private TextView calcView;
     private long lastSpace;
 
     @Override
@@ -282,6 +285,15 @@ public class GhostIme extends InputMethodService
             case Layouts.A_HAR:
                 if (kv != null) kv.setLayout(har);
                 break;
+            case Layouts.A_AT:
+                if (ic != null) ic.commitText("@", 1);
+                word = "";
+                updateSuggestions();
+                togglePanel(PANEL_EMAIL);
+                break;
+            case Layouts.A_CALC:
+                togglePanel(PANEL_CALC);
+                break;
             default:
                 break;
         }
@@ -323,6 +335,8 @@ public class GhostIme extends InputMethodService
     private static final int PANEL_CLIPS = 1;
     private static final int PANEL_EMOJI = 2;
     private static final int PANEL_EDIT = 3;
+    private static final int PANEL_CALC = 4;
+    private static final int PANEL_EMAIL = 5;
     private static final String RECENT_KEY = "emoji_recent";
     private int panelKind;
 
@@ -391,6 +405,15 @@ public class GhostIme extends InputMethodService
     }
 
     @Override
+    public void onCalcButton() {
+        try {
+            togglePanel(PANEL_CALC);
+        } catch (Throwable e) {
+            Log.w(TAG, "calc panel failed", e);
+        }
+    }
+
+    @Override
     public void onEditButton() {
         try {
             togglePanel(PANEL_EDIT);
@@ -427,7 +450,10 @@ public class GhostIme extends InputMethodService
         head.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText(kind == PANEL_EMOJI ? "Emoji" : kind == PANEL_EDIT ? "Edit" : "Clipboard");
+        title.setText(kind == PANEL_EMOJI ? "Emoji"
+                : kind == PANEL_EDIT ? "Edit"
+                : kind == PANEL_CALC ? "Calculator"
+                : kind == PANEL_EMAIL ? "Email" : "Clipboard");
         title.setTextSize(15);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
@@ -479,7 +505,137 @@ public class GhostIme extends InputMethodService
 
         if (kind == PANEL_EMOJI) refreshEmoji();
         else if (kind == PANEL_EDIT) refreshEdit();
+        else if (kind == PANEL_CALC) refreshCalc();
+        else if (kind == PANEL_EMAIL) refreshEmail();
         else refreshClips();
+    }
+
+    private void refreshEmail() {
+        if (panelList == null) return;
+        panelList.removeAllViews();
+        String[] domains = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com",
+                "icloud.com", "proton.me", "live.com", "me.com"};
+        LinearLayout row = null;
+        for (int i = 0; i < domains.length; i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                panelList.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            final String d = domains[i];
+            TextView b = tile(d, 15);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onText(d);
+                    hidePanel();
+                }
+            });
+            row.addView(b, cellParams(46));
+        }
+    }
+
+    private void refreshCalc() {
+        if (panelList == null) return;
+        panelList.removeAllViews();
+
+        calcView = new TextView(this);
+        calcView.setTextSize(24);
+        calcView.setGravity(Gravity.END);
+        calcView.setPadding(dp(16), dp(12), dp(16), dp(12));
+        calcView.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
+        GradientDrawable dbg = new GradientDrawable();
+        dbg.setCornerRadius(dp(12));
+        dbg.setColor(dark ? 0xFF24232A : 0xFFFFFFFF);
+        calcView.setBackground(dbg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.bottomMargin = dp(6);
+        calcView.setLayoutParams(dlp);
+        panelList.addView(calcView);
+        updateCalc();
+
+        String[][] grid = {
+                {"C", "\u232B", "(", ")"},
+                {"7", "8", "9", "\u00F7"},
+                {"4", "5", "6", "\u00D7"},
+                {"1", "2", "3", "\u2212"},
+                {"0", ".", "=", "+"}
+        };
+        for (String[] r : grid) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            panelList.addView(row, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            for (String key : r) {
+                final String k = key;
+                TextView b = tile(key, 19);
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        calcKey(k);
+                    }
+                });
+                row.addView(b, cellParams(44));
+            }
+        }
+
+        TextView insert = tile("Insert result", 15);
+        insert.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!calcResult.isEmpty()) {
+                    onText(calcResult);
+                    hidePanel();
+                }
+            }
+        });
+        LinearLayout.LayoutParams ilp = cellParams(44);
+        ilp.topMargin = dp(4);
+        panelList.addView(insert, ilp);
+    }
+
+    private TextView tile(String text, int size) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextSize(size);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(dark ? 0xFF24232A : 0xFFFFFFFF);
+        b.setBackground(bg);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams cellParams(int heightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(heightDp), 1f);
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        return lp;
+    }
+
+    private void calcKey(String k) {
+        if ("C".equals(k)) {
+            calcExpr = "";
+            calcResult = "";
+        } else if ("\u232B".equals(k)) {
+            if (calcExpr.length() > 0) calcExpr = calcExpr.substring(0, calcExpr.length() - 1);
+            calcResult = "";
+        } else if ("=".equals(k)) {
+            calcResult = Calc.eval(calcExpr);
+        } else {
+            calcExpr = calcExpr + k;
+            calcResult = "";
+        }
+        updateCalc();
+    }
+
+    private void updateCalc() {
+        if (calcView == null) return;
+        String shown = calcExpr.isEmpty() ? "0" : calcExpr;
+        if (!calcResult.isEmpty()) shown = shown + "\n= " + calcResult;
+        calcView.setText(shown);
     }
 
     private void refreshEdit() {

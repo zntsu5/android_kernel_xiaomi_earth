@@ -20,6 +20,8 @@ public class Layouts {
     public static final int A_ALPHA = 5;
     public static final int A_SYM2 = 6;
     public static final int A_HAR = 7;
+    public static final int A_AT = 8;
+    public static final int A_CALC = 9;
 
     public static class Key {
         public String label;
@@ -134,40 +136,45 @@ public class Layouts {
     }
 
     public static Layout symbols() {
-        Layout l = new Layout("sym", "?123", false, 200);
-        l.row(letters("1234567890", 20));
-        l.row(letters("@#$%&*-+()", 20));
-        List<Key> r3 = new ArrayList<>();
-        r3.add(sp(30, T_SPECIAL, A_ALPHA, "ABC"));
-        r3.addAll(letters("\"'/:;!?", 20));
-        r3.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
-        l.row(r3);
-        List<Key> r4 = new ArrayList<>();
-        r4.add(sp(30, T_SPECIAL, A_SYM2, "=\\<"));
-        r4.add(new Key(",", ","));
-        r4.add(sp(90, T_SPACE, A_NONE, ""));
-        r4.add(new Key(".", "."));
-        r4.add(sp(40, T_ACCENT, A_ENTER, ""));
-        l.row(r4);
+        Layout l = new Layout("sym", "?123", false, 220);
+        List<Key> r1 = new ArrayList<>(letters("1234567890", 20));
+        r1.add(sp(20, T_SPECIAL, A_BACKSPACE, ""));
+        l.row(r1);
+
+        List<Key> r2 = new ArrayList<>();
+        r2.add(new Key("@", 20, T_NORMAL, A_AT));
+        r2.addAll(letters("#$%&*-+()=", 20));
+        l.row(r2);
+
+        l.row(letters(".\u060C?!'\":;_\\|", 20));
+        l.row(letters("~^`\u00B0\u00A7\u00A9\u00AE\u2122\u20AC\u00A3\u00A5", 20));
+
+        List<Key> r5 = new ArrayList<>();
+        r5.add(sp(26, T_SPECIAL, A_ALPHA, "ABC"));
+        r5.add(sp(26, T_SPECIAL, A_SYM2, "=\\<"));
+        r5.add(new Key("\u060C", "\u060C"));
+        r5.add(sp(100, T_SPACE, A_NONE, ""));
+        r5.add(new Key(".", "."));
+        r5.add(sp(28, T_ACCENT, A_ENTER, ""));
+        l.row(r5);
         return l;
     }
 
     public static Layout symbols2() {
-        Layout l = new Layout("sym2", "=\\<", false, 200);
-        l.row(letters("~`|^<>{}\u00B0\u00A7", 20));
-        l.row(letters("\u00A3\u00A2\u20AC\u00A5\u221A\u03C0\u00F7\u00D7\u00B6\u2206", 20));
-        List<Key> r3 = new ArrayList<>();
-        r3.add(sp(30, T_SPECIAL, A_ALPHA, "ABC"));
-        r3.addAll(letters("\\\u00A9\u00AE\u2122\u2713[]", 20));
-        r3.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
-        l.row(r3);
-        List<Key> r4 = new ArrayList<>();
-        r4.add(sp(30, T_SPECIAL, A_SYM, "?123"));
-        r4.add(new Key(",", ","));
-        r4.add(sp(90, T_SPACE, A_NONE, ""));
-        r4.add(new Key(".", "."));
-        r4.add(sp(40, T_ACCENT, A_ENTER, ""));
-        l.row(r4);
+        Layout l = new Layout("sym2", "=\\<", false, 220);
+        l.row(letters("\u00F7\u00D7\u2212\u00B1\u221A\u221E\u2248\u2260\u2264\u2265\u2211", 20));
+        l.row(letters("\u00B9\u00B2\u00B3\u00BC\u00BD\u00BE\u2030\u00B5\u03C0\u2206\u03A9", 20));
+        l.row(letters("\u2190\u2192\u2191\u2193\u21C4\u2605\u2606\u2665\u2666\u2663\u2660", 20));
+        l.row(letters("\u00BF\u00A1\u00AB\u00BB\u00B7\u2026\u2039\u203A\u00B6\u00A4\u2116", 20));
+
+        List<Key> r5 = new ArrayList<>();
+        r5.add(sp(26, T_SPECIAL, A_ALPHA, "ABC"));
+        r5.add(sp(26, T_SPECIAL, A_SYM, "?123"));
+        r5.add(new Key("\u060C", "\u060C"));
+        r5.add(sp(100, T_SPACE, A_NONE, ""));
+        r5.add(new Key(".", "."));
+        r5.add(sp(28, T_ACCENT, A_ENTER, ""));
+        l.row(r5);
         return l;
     }
 
