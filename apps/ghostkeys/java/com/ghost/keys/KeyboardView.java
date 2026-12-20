@@ -41,6 +41,7 @@ public class KeyboardView extends View {
     private final Paint keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private Layouts.Layout layout;
@@ -60,7 +61,10 @@ public class KeyboardView extends View {
     private boolean swiped;
     private boolean moved;
     private boolean popupShown;
-    private PopupWindow popup;
+    private boolean popupVisible;
+    private String[] popupAlts;
+    private int popupIndex;
+    private final List<RectF> popupRects = new ArrayList<>();
     private Runnable repeatRunnable;
     private Runnable longPressRunnable;
 
@@ -84,6 +88,7 @@ public class KeyboardView extends View {
         setFocusable(false);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         text.setTextAlign(Paint.Align.CENTER);
+        hint.setTextAlign(Paint.Align.RIGHT);
         icon.setStyle(Paint.Style.STROKE);
         icon.setStrokeWidth(1.8f * density);
         icon.setStrokeCap(Paint.Cap.ROUND);
@@ -184,6 +189,7 @@ public class KeyboardView extends View {
             if (layout == null) return;
             drawStrip(c);
             for (int i = 0; i < rects.size(); i++) drawKey(c, i);
+            if (popupVisible) drawPopup(c);
         } catch (Throwable t) {
             Log.e(TAG, "draw failed", t);
         }
@@ -296,8 +302,18 @@ public class KeyboardView extends View {
                 : Math.min(keyH * 0.42f, r.width() * 0.62f);
         text.setColor(fg);
         text.setTextSize(size);
-        float cy = r.centerY() - (text.descent() + text.ascent()) / 2f;
+        float cy = r.centerY() - (text.descent() + text.ascent()) / 2f + keyH * 0.06f;
         c.drawText(label, r.centerX(), cy, text);
+
+        String[] alts = Layouts.alts(k.label);
+        if (alts != null && alts.length > 0 && k.style == Layouts.T_NORMAL) {
+            String mark = alts[0];
+            if (alts.length > 1 && (mark.length() + alts[1].length()) <= 2) mark = mark + alts[1];
+            hint.setColor(color(0xFF7F7890, 0xFF8A83A0));
+            hint.setTextSize(Math.min(keyH * 0.21f, r.width() * 0.24f));
+            float hy = r.top + hint.getTextSize() + 2 * density;
+            c.drawText(mark, r.right - 5 * density, hy, hint);
+        }
     }
 
     private void drawIcon(Canvas c, RectF r, int fg, int which) {
@@ -406,6 +422,16 @@ public class KeyboardView extends View {
                     return true;
 
                 case MotionEvent.ACTION_MOVE:
+                    if (popupVisible) {
+                        for (int i = 0; i < popupRects.size(); i++) {
+                            if (popupRects.get(i).contains(x, y)) {
+                                popupIndex = i;
+                                invalidate();
+                                break;
+                            }
+                        }
+                        return true;
+                    }
                     if (Math.abs(x - downX) > 12 * density || Math.abs(y - downY) > 12 * density) {
                         moved = true;
                         if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
@@ -421,6 +447,15 @@ public class KeyboardView extends View {
                 case MotionEvent.ACTION_UP:
                     if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
+                    if (popupVisible) {
+                        String alt = popupAlts[popupIndex];
+                        popupVisible = false;
+                        popupShown = false;
+                        pressed = -1;
+                        invalidate();
+                        if (listener != null) listener.onText(alt);
+                        return true;
+                    }
                     if (pressed >= 0 && !popupShown) {
                         Layouts.Key k = keys.get(pressed);
                         if (k.style == Layouts.T_SPACE) {
@@ -438,6 +473,7 @@ public class KeyboardView extends View {
                 case MotionEvent.ACTION_CANCEL:
                     if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
+                    popupVisible = false;
                     pressed = -1;
                     popupShown = false;
                     invalidate();
@@ -454,45 +490,46 @@ public class KeyboardView extends View {
     private void showPopup(int idx, String[] alts) {
         try {
             RectF r = rects.get(idx);
-            LinearLayout row = new LinearLayout(getContext());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(color(0xFF2B2A33, 0xFFFFFFFF));
-            g.setCornerRadius(14 * density);
-            row.setBackground(g);
-            row.setPadding((int) (4 * density), (int) (4 * density),
-                    (int) (4 * density), (int) (4 * density));
-
-            for (final String a : alts) {
-                TextView tv = new TextView(getContext());
-                tv.setText(a);
-                tv.setTextSize(22);
-                tv.setGravity(Gravity.CENTER);
-                tv.setPadding((int) (16 * density), (int) (10 * density),
-                        (int) (16 * density), (int) (10 * density));
-                tv.setTextColor(color(0xFFEFEAF7, 0xFF1B1A20));
-                tv.setOnClickListener(new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        if (listener != null) listener.onText(a);
-                        if (popup != null) popup.dismiss();
-                    }
-                });
-                row.addView(tv);
+            float itemW = 46 * density;
+            float itemH = 44 * density;
+            float totalW = alts.length * itemW;
+            float left = r.centerX() - totalW / 2f;
+            left = Math.max(6 * density, Math.min(left, getWidth() - totalW - 6 * density));
+            float top = r.top - itemH - 8 * density;
+            if (top < 0) top = r.top + keyH + 8 * density;
+            popupRects.clear();
+            for (int i = 0; i < alts.length; i++) {
+                popupRects.add(new RectF(left + i * itemW, top,
+                        left + (i + 1) * itemW, top + itemH));
             }
-
-            popup = new PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, true);
-            popup.setOutsideTouchable(true);
-            popup.setBackgroundDrawable(new GradientDrawable());
-
-            int[] loc = new int[2];
-            getLocationOnScreen(loc);
-            int px = loc[0] + (int) Math.max(0, r.left - 20 * density);
-            int py = loc[1] + (int) (r.top - 58 * density);
-            popup.showAtLocation(this, Gravity.NO_GRAVITY, px, py);
+            popupAlts = alts;
+            popupIndex = 0;
+            popupVisible = true;
+            invalidate();
         } catch (Throwable t) {
             Log.w(TAG, "popup failed", t);
+        }
+    }
+
+    private void drawPopup(Canvas c) {
+        if (popupRects.isEmpty()) return;
+        RectF first = popupRects.get(0);
+        RectF last = popupRects.get(popupRects.size() - 1);
+        RectF box = new RectF(first.left - 6 * density, first.top - 6 * density,
+                last.right + 6 * density, last.bottom + 6 * density);
+        keyPaint.setColor(color(0xFF2B2A33, 0xFFFFFFFF));
+        c.drawRoundRect(box, 16 * density, 16 * density, keyPaint);
+
+        for (int i = 0; i < popupRects.size(); i++) {
+            RectF r = popupRects.get(i);
+            if (i == popupIndex) {
+                keyPaint.setColor(accent);
+                c.drawRoundRect(r, 11 * density, 11 * density, keyPaint);
+            }
+            text.setColor(i == popupIndex ? 0xFFFFFFFF : color(0xFFEFEAF7, 0xFF1B1A20));
+            text.setTextSize(Math.min(r.height() * 0.55f, r.width() * 0.6f));
+            float cy = r.centerY() - (text.descent() + text.ascent()) / 2f;
+            c.drawText(popupAlts[i], r.centerX(), cy, text);
         }
     }
 
