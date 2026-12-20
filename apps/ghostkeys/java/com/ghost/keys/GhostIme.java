@@ -16,12 +16,15 @@ import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.util.Log;
 import android.widget.TextView;
 
 import java.util.List;
 
 public class GhostIme extends InputMethodService
         implements KeyboardView.Listener, ClipboardManager.OnPrimaryClipChangedListener {
+
+    private static final String TAG = "GhostKeys";
 
     private KeyboardView kv;
     private FrameLayout root;
@@ -41,6 +44,14 @@ public class GhostIme extends InputMethodService
     @Override
     public void onCreate() {
         super.onCreate();
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread t, Throwable e) {
+                Log.e(TAG, "uncaught in " + t.getName(), e);
+                if (prev != null) prev.uncaughtException(t, e);
+            }
+        });
         store = new ClipStore(this);
         cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
     }
@@ -48,6 +59,8 @@ public class GhostIme extends InputMethodService
     @Override
     public View onCreateInputView() {
         root = new FrameLayout(this);
+        panel = null;
+        panelList = null;
         kv = new KeyboardView(this);
         kv.setListener(this);
         kv.setLayout(arabic ? ar : en);
@@ -59,25 +72,31 @@ public class GhostIme extends InputMethodService
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        dark = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        if (kv != null) kv.setDark(dark);
-        hidePanel();
-        if (cm != null) {
-            cm.removePrimaryClipChangedListener(this);
-            cm.addPrimaryClipChangedListener(this);
-            captureCurrentClip();
+        try {
+            dark = (getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            if (kv != null) kv.setDark(dark);
+            hidePanel();
+            if (cm != null) {
+                cm.removePrimaryClipChangedListener(this);
+                cm.addPrimaryClipChangedListener(this);
+                captureCurrentClip();
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "start view failed", e);
         }
     }
 
     private void captureCurrentClip() {
         try {
             ClipData clip = cm.getPrimaryClip();
-            if (clip != null && clip.getItemCount() > 0) {
-                CharSequence t = clip.getItemAt(0).coerceToText(this);
-                if (t != null) store.add(t.toString());
-            }
-        } catch (Exception ignored) {
+            if (clip == null || clip.getItemCount() == 0) return;
+            ClipData.Item item = clip.getItemAt(0);
+            CharSequence t = item.getText();
+            if (t == null) t = item.getHtmlText();
+            if (t == null && item.getUri() != null) t = item.getUri().toString();
+            if (t != null) store.add(t.toString());
+        } catch (Throwable ignored) {
         }
     }
 
@@ -94,21 +113,55 @@ public class GhostIme extends InputMethodService
 
     @Override
     public void onPrimaryClipChanged() {
-        if (cm == null) return;
-        ClipData clip = cm.getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) return;
-        CharSequence t = clip.getItemAt(0).coerceToText(this);
-        if (t != null) store.add(t.toString());
+        try {
+            if (cm == null) return;
+            ClipData clip = cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            ClipData.Item item = clip.getItemAt(0);
+            CharSequence t = item.getText();
+            if (t == null) t = item.getHtmlText();
+            if (t == null && item.getUri() != null) t = item.getUri().toString();
+            if (t != null) store.add(t.toString());
+        } catch (Throwable e) {
+            Log.w(TAG, "clipboard read failed", e);
+        }
     }
+
+    private long lastSpace;
 
     @Override
     public void onText(String s) {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic != null) ic.commitText(s, 1);
+        try {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic == null) return;
+            if (" ".equals(s)) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - lastSpace < 400) {
+                    ic.deleteSurroundingText(1, 0);
+                    ic.commitText(". ", 1);
+                    lastSpace = 0;
+                    return;
+                }
+                lastSpace = now;
+            } else {
+                lastSpace = 0;
+            }
+            ic.commitText(s, 1);
+        } catch (Throwable e) {
+            Log.w(TAG, "commit failed", e);
+        }
     }
 
     @Override
     public void onAction(int action) {
+        try {
+            handleAction(action);
+        } catch (Throwable e) {
+            Log.w(TAG, "action failed", e);
+        }
+    }
+
+    private void handleAction(int action) {
         InputConnection ic = getCurrentInputConnection();
         switch (action) {
             case Layouts.A_BACKSPACE:
@@ -146,6 +199,14 @@ public class GhostIme extends InputMethodService
 
     @Override
     public void onClipButton() {
+        try {
+            togglePanel();
+        } catch (Throwable e) {
+            Log.w(TAG, "panel failed", e);
+        }
+    }
+
+    private void togglePanel() {
         if (panel == null) buildPanel();
         if (panel.getVisibility() == View.VISIBLE) {
             hidePanel();
@@ -206,8 +267,9 @@ public class GhostIme extends InputMethodService
         panel.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        int ph = kv != null && kv.getHeight() > 0 ? kv.getHeight() : dp(270);
         root.addView(panel, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ph));
     }
 
     private void refreshPanel() {
