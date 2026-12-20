@@ -1,14 +1,18 @@
 # GhostKeys
 
-Minimal IME built for one purpose: swipe on the spacebar to change language,
-no language switch key, and a clipboard history that never expires.
+Small IME with the three things the stock keyboards would not do together:
+swipe on the spacebar for the language, no language switch key, and a
+clipboard history that never expires.
 
-- QWERTY and Arabic layouts, symbols on two pages
-- horizontal spacebar swipe switches language (Arabic <-> English)
-- clipboard history kept in SharedPreferences, 500 entries, tap to paste,
-  long-press to delete
-- follows the system dark/light theme
-- no dependencies, ~21 KB
+- QWERTY and a full 33 key Arabic layout, symbols on two pages
+- horizontal spacebar swipe switches language
+- clipboard history in SharedPreferences, 500 entries, tap to paste,
+  long press to delete
+- emoji panel, about 260 emoji
+- word suggestions from a built in dictionary plus words the user types
+- long press a letter for accents and hamza forms
+- dark and light themes, accent colour, keyboard height, haptics
+- no dependencies, about 33 KB
 
 ## Build
 
@@ -18,7 +22,8 @@ the paths at the top if yours lives elsewhere.
 
     ./build.sh
 
-The signed APK lands in `build/GhostKeys.apk`.
+The signed APK lands in `build/GhostKeys.apk`. `ghost.keystore` holds the
+signing key, keep it so updates install over the previous version.
 
 ## Install
 
@@ -27,6 +32,5 @@ The signed APK lands in `build/GhostKeys.apk`.
 then Settings -> System -> Languages & input -> On-screen keyboard -> manage
 keyboards -> enable GhostKeys, and pick it as the current keyboard.
 
-## Notes
-
-No autocorrect, no suggestions, no emoji panel. It is a first cut.
+Settings for height, theme, accent and haptics are behind the Settings link
+in the clipboard or emoji panel.

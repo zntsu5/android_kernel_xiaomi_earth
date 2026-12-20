@@ -16,7 +16,7 @@ mkdir -p build/res build/gen build/classes build/dex
     --min-sdk-version 26 --target-sdk-version 34 build/res.zip
 
 find java build/gen -name '*.java' > build/sources.txt
-javac -source 8 -target 8 -Xlint:-options -nowarn -classpath "$PLATFORM" \
+javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -nowarn -classpath "$PLATFORM" \
     -d build/classes @build/sources.txt
 
 find build/classes -name '*.class' > build/classes.txt

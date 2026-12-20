@@ -6,12 +6,18 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,11 +31,13 @@ public class KeyboardView extends View {
         void onAction(int action);
         void onLanguageSwitch(int direction);
         void onClipButton();
+        void onEmojiButton();
         void onHideButton();
+        void onSuggestion(String word);
     }
 
     private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint key = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -38,27 +46,38 @@ public class KeyboardView extends View {
     private Listener listener;
     private final List<RectF> rects = new ArrayList<>();
     private final List<Layouts.Key> keys = new ArrayList<>();
+    private final List<String> suggestions = new ArrayList<>();
+    private final List<RectF> suggRects = new ArrayList<>();
 
     private int pressed = -1;
     private boolean shift;
     private boolean dark;
+    private boolean haptics = true;
+    private int accent = 0xFF8B7CF6;
 
-    private float downX;
+    private float downX, downY;
     private boolean swiped;
+    private boolean moved;
+    private boolean popupShown;
+    private PopupWindow popup;
     private Runnable repeatRunnable;
+    private Runnable longPressRunnable;
 
-    private float keyH, gap, side, bottomPad, toolbarH, density;
+    private float keyH, gap, side, bottomPad, stripH, density;
     private final RectF clipBtn = new RectF();
     private final RectF hideBtn = new RectF();
+    private final RectF emojiBtn = new RectF();
 
     public KeyboardView(Context c) {
         super(c);
         density = getResources().getDisplayMetrics().density;
-        keyH = 48 * density;
         gap = 4 * density;
         side = 5 * density;
         bottomPad = 8 * density;
-        toolbarH = 34 * density;
+        stripH = 40 * density;
+        keyH = Prefs.keyHeightDp(c) * density;
+        haptics = Prefs.haptics(c);
+        accent = Prefs.accent(c);
         setClickable(true);
         setFocusable(false);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
@@ -66,6 +85,15 @@ public class KeyboardView extends View {
         icon.setStyle(Paint.Style.STROKE);
         icon.setStrokeWidth(1.8f * density);
         icon.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    public void applyPrefs() {
+        Context c = getContext();
+        keyH = Prefs.keyHeightDp(c) * density;
+        haptics = Prefs.haptics(c);
+        accent = Prefs.accent(c);
+        requestLayout();
+        invalidate();
     }
 
     public void setDark(boolean d) {
@@ -88,11 +116,17 @@ public class KeyboardView extends View {
         return layout;
     }
 
+    public void setSuggestions(List<String> s) {
+        suggestions.clear();
+        if (s != null) suggestions.addAll(s);
+        invalidate();
+    }
+
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int w = MeasureSpec.getSize(widthSpec);
         int rows = layout == null ? 4 : layout.rows.size();
-        int h = (int) (toolbarH + gap + rows * keyH + rows * gap + bottomPad);
+        int h = (int) (stripH + gap + rows * keyH + rows * gap + bottomPad);
         setMeasuredDimension(w, h);
         buildRects(w);
     }
@@ -100,13 +134,23 @@ public class KeyboardView extends View {
     private void buildRects(int w) {
         rects.clear();
         keys.clear();
+        suggRects.clear();
         if (layout == null || w <= 0) return;
 
-        float top = toolbarH + gap;
+        float iconW = 34 * density;
+        float top = stripH + gap;
         float usable = Math.max(1, w - 2 * side);
 
-        clipBtn.set(w - side - 34 * density, gap, w - side, toolbarH);
-        hideBtn.set(side, gap, side + 34 * density, toolbarH);
+        hideBtn.set(w - side - iconW, (stripH - iconW) / 2f, w - side, (stripH + iconW) / 2f);
+        clipBtn.set(hideBtn.left - iconW, hideBtn.top, hideBtn.left, hideBtn.bottom);
+        emojiBtn.set(clipBtn.left - iconW, hideBtn.top, clipBtn.left, hideBtn.bottom);
+
+        float suggLeft = side + 4 * density;
+        float suggRight = emojiBtn.left - 4 * density;
+        float sw = Math.max(1, (suggRight - suggLeft) / 3f);
+        for (int i = 0; i < 3; i++) {
+            suggRects.add(new RectF(suggLeft + i * sw, 0, suggLeft + (i + 1) * sw, stripH));
+        }
 
         for (List<Layouts.Key> row : layout.rows) {
             float total = 0;
@@ -134,15 +178,52 @@ public class KeyboardView extends View {
             bg.setColor(color(0xFF121116, 0xFFEFEDF4));
             c.drawRect(0, 0, getWidth(), getHeight(), bg);
             if (layout == null) return;
-
-            drawToolbar(c);
-
-            for (int i = 0; i < rects.size(); i++) {
-                drawKey(c, i);
-            }
+            drawStrip(c);
+            for (int i = 0; i < rects.size(); i++) drawKey(c, i);
         } catch (Throwable t) {
             Log.e(TAG, "draw failed", t);
         }
+    }
+
+    private void drawStrip(Canvas c) {
+        for (int i = 0; i < suggestions.size() && i < 3; i++) {
+            RectF r = suggRects.get(i);
+            text.setColor(color(0xFFEFEAF7, 0xFF1B1A20));
+            text.setTextSize(15 * density);
+            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            String s = suggestions.get(i);
+            if (s.length() > 12) s = s.substring(0, 12) + "\u2026";
+            float cy = r.centerY() - (text.descent() + text.ascent()) / 2f;
+            c.drawText(s, r.centerX(), cy, text);
+        }
+        text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+
+        float s = 7 * density;
+        int fg = color(0xFF9E97AE, 0xFF6E6880);
+
+        float ex = emojiBtn.centerX();
+        float ey = emojiBtn.centerY();
+        icon.setColor(fg);
+        icon.setStyle(Paint.Style.STROKE);
+        c.drawCircle(ex, ey, s, icon);
+        icon.setStyle(Paint.Style.FILL);
+        c.drawCircle(ex - s * 0.35f, ey - s * 0.25f, s * 0.13f, icon);
+        c.drawCircle(ex + s * 0.35f, ey - s * 0.25f, s * 0.13f, icon);
+        icon.setStyle(Paint.Style.STROKE);
+        RectF mouth = new RectF(ex - s * 0.45f, ey - s * 0.1f, ex + s * 0.45f, ey + s * 0.55f);
+        c.drawArc(mouth, 20, 140, false, icon);
+
+        float cx = clipBtn.centerX();
+        float cy = clipBtn.centerY();
+        RectF body = new RectF(cx - s, cy - s * 0.8f, cx + s, cy + s);
+        c.drawRoundRect(body, 2 * density, 2 * density, icon);
+        RectF tab = new RectF(cx - s * 0.4f, cy - s * 1.3f, cx + s * 0.4f, cy - s * 0.6f);
+        c.drawRoundRect(tab, 1.5f * density, 1.5f * density, icon);
+
+        float hx = hideBtn.centerX();
+        float hy = hideBtn.centerY();
+        c.drawLine(hx - 6 * density, hy - 2 * density, hx, hy + 4 * density, icon);
+        c.drawLine(hx + 6 * density, hy - 2 * density, hx, hy + 4 * density, icon);
     }
 
     private void drawKey(Canvas c, int i) {
@@ -152,7 +233,7 @@ public class KeyboardView extends View {
 
         int fill;
         if (k.style == Layouts.T_ACCENT) {
-            fill = color(0xFF8B7CF6, 0xFF6750A4);
+            fill = accent;
         } else if (isPressed) {
             fill = color(0xFF3B3846, 0xFFD6D1E3);
         } else if (k.style == Layouts.T_SPECIAL) {
@@ -160,29 +241,18 @@ public class KeyboardView extends View {
         } else {
             fill = color(0xFF24232A, 0xFFFFFFFF);
         }
-        if (k.action == Layouts.A_SHIFT && shift) {
-            fill = color(0xFF8B7CF6, 0xFF6750A4);
-        }
+        if (k.action == Layouts.A_SHIFT && shift) fill = accent;
 
-        key.setColor(fill);
+        keyPaint.setColor(fill);
         float rad = Math.min(r.height(), r.width()) * 0.26f;
-        c.drawRoundRect(r, rad, rad, key);
+        c.drawRoundRect(r, rad, rad, keyPaint);
 
         boolean onAccent = k.style == Layouts.T_ACCENT || (k.action == Layouts.A_SHIFT && shift);
         int fg = onAccent ? 0xFFFFFFFF : color(0xFFEFEAF7, 0xFF1B1A20);
 
-        if (k.action == Layouts.A_SHIFT) {
-            drawIcon(c, r, fg, 0);
-            return;
-        }
-        if (k.action == Layouts.A_BACKSPACE) {
-            drawIcon(c, r, fg, 1);
-            return;
-        }
-        if (k.action == Layouts.A_ENTER) {
-            drawIcon(c, r, fg, 2);
-            return;
-        }
+        if (k.action == Layouts.A_SHIFT) { drawIcon(c, r, fg, 0); return; }
+        if (k.action == Layouts.A_BACKSPACE) { drawIcon(c, r, fg, 1); return; }
+        if (k.action == Layouts.A_ENTER) { drawIcon(c, r, fg, 2); return; }
         if (k.style == Layouts.T_SPACE) {
             text.setColor(color(0xFF9E97AE, 0xFF6E6880));
             text.setTextSize(Math.min(keyH * 0.26f, r.width() * 0.10f));
@@ -245,23 +315,6 @@ public class KeyboardView extends View {
         }
     }
 
-    private void drawToolbar(Canvas c) {
-        float cx = clipBtn.centerX();
-        float cy = clipBtn.centerY();
-        float s = 6.5f * density;
-        icon.setColor(color(0xFF9E97AE, 0xFF6E6880));
-        icon.setStyle(Paint.Style.STROKE);
-        RectF body = new RectF(cx - s, cy - s * 0.8f, cx + s, cy + s);
-        c.drawRoundRect(body, 2 * density, 2 * density, icon);
-        RectF tab = new RectF(cx - s * 0.4f, cy - s * 1.3f, cx + s * 0.4f, cy - s * 0.6f);
-        c.drawRoundRect(tab, 1.5f * density, 1.5f * density, icon);
-
-        float hx = hideBtn.centerX();
-        float hy = hideBtn.centerY();
-        c.drawLine(hx - 6 * density, hy - 2 * density, hx, hy + 4 * density, icon);
-        c.drawLine(hx + 6 * density, hy - 2 * density, hx, hy + 4 * density, icon);
-    }
-
     private int hit(float x, float y) {
         for (int i = 0; i < rects.size(); i++) {
             if (rects.get(i).contains(x, y)) return i;
@@ -277,42 +330,73 @@ public class KeyboardView extends View {
 
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    if (y < toolbarH) {
-                        if (clipBtn.contains(x, y)) {
-                            if (listener != null) listener.onClipButton();
-                        } else if (hideBtn.contains(x, y)) {
+                    moved = false;
+                    popupShown = false;
+                    if (y < stripH) {
+                        if (hideBtn.contains(x, y)) {
                             if (listener != null) listener.onHideButton();
+                        } else if (clipBtn.contains(x, y)) {
+                            if (listener != null) listener.onClipButton();
+                        } else if (emojiBtn.contains(x, y)) {
+                            if (listener != null) listener.onEmojiButton();
+                        } else {
+                            for (int i = 0; i < suggRects.size() && i < suggestions.size(); i++) {
+                                if (suggRects.get(i).contains(x, y)) {
+                                    if (listener != null) listener.onSuggestion(suggestions.get(i));
+                                    break;
+                                }
+                            }
                         }
                         return true;
                     }
                     pressed = hit(x, y);
                     swiped = false;
                     downX = x;
+                    downY = y;
                     if (pressed >= 0) {
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
-                                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (haptics) {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
+                                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        }
                         invalidate();
-                        Layouts.Key k = keys.get(pressed);
+                        final Layouts.Key k = keys.get(pressed);
                         if (k.action == Layouts.A_BACKSPACE) {
                             if (listener != null) listener.onAction(Layouts.A_BACKSPACE);
                             startRepeat();
+                        }
+                        final String[] alts = Layouts.alts(k.label);
+                        if (alts != null && alts.length > 0) {
+                            longPressRunnable = new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (pressed >= 0 && !moved) {
+                                        showPopup(pressed, alts);
+                                        popupShown = true;
+                                    }
+                                }
+                            };
+                            handler.postDelayed(longPressRunnable, 380);
                         }
                     }
                     return true;
 
                 case MotionEvent.ACTION_MOVE:
+                    if (Math.abs(x - downX) > 12 * density || Math.abs(y - downY) > 12 * density) {
+                        moved = true;
+                        if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
+                    }
                     if (pressed >= 0 && keys.get(pressed).style == Layouts.T_SPACE && !swiped) {
-                        float dx = x - downX;
-                        if (Math.abs(dx) > 50 * density) {
+                        if (Math.abs(x - downX) > 50 * density) {
                             swiped = true;
-                            if (listener != null) listener.onLanguageSwitch(dx > 0 ? 1 : -1);
+                            if (listener != null) listener.onLanguageSwitch(x > downX ? 1 : -1);
                         }
                     }
                     return true;
 
                 case MotionEvent.ACTION_UP:
+                    if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
-                    if (pressed >= 0) {
+                    if (pressed >= 0 && !popupShown) {
                         Layouts.Key k = keys.get(pressed);
                         if (k.style == Layouts.T_SPACE) {
                             if (!swiped && listener != null) listener.onText(" ");
@@ -322,12 +406,15 @@ public class KeyboardView extends View {
                     }
                     pressed = -1;
                     swiped = false;
+                    popupShown = false;
                     invalidate();
                     return true;
 
                 case MotionEvent.ACTION_CANCEL:
+                    if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
                     pressed = -1;
+                    popupShown = false;
                     invalidate();
                     return true;
             }
@@ -337,6 +424,51 @@ public class KeyboardView extends View {
             invalidate();
         }
         return true;
+    }
+
+    private void showPopup(int idx, String[] alts) {
+        try {
+            RectF r = rects.get(idx);
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(color(0xFF2B2A33, 0xFFFFFFFF));
+            g.setCornerRadius(14 * density);
+            row.setBackground(g);
+            row.setPadding((int) (4 * density), (int) (4 * density),
+                    (int) (4 * density), (int) (4 * density));
+
+            for (final String a : alts) {
+                TextView tv = new TextView(getContext());
+                tv.setText(a);
+                tv.setTextSize(22);
+                tv.setGravity(Gravity.CENTER);
+                tv.setPadding((int) (16 * density), (int) (10 * density),
+                        (int) (16 * density), (int) (10 * density));
+                tv.setTextColor(color(0xFFEFEAF7, 0xFF1B1A20));
+                tv.setOnClickListener(new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (listener != null) listener.onText(a);
+                        if (popup != null) popup.dismiss();
+                    }
+                });
+                row.addView(tv);
+            }
+
+            popup = new PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setOutsideTouchable(true);
+            popup.setBackgroundDrawable(new GradientDrawable());
+
+            int[] loc = new int[2];
+            getLocationOnScreen(loc);
+            int px = loc[0] + (int) Math.max(0, r.left - 20 * density);
+            int py = loc[1] + (int) (r.top - 58 * density);
+            popup.showAtLocation(this, Gravity.NO_GRAVITY, px, py);
+        } catch (Throwable t) {
+            Log.w(TAG, "popup failed", t);
+        }
     }
 
     private void handleKey(Layouts.Key k) {
@@ -352,9 +484,7 @@ public class KeyboardView extends View {
         }
         if (k.output == null) return;
         String out = k.output;
-        if (layout.id.equals("en") && shift && out.length() == 1) {
-            out = out.toUpperCase();
-        }
+        if (layout.id.equals("en") && shift && out.length() == 1) out = out.toUpperCase();
         listener.onText(out);
         if (shift) {
             shift = false;

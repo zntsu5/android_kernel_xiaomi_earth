@@ -3,10 +3,12 @@ package com.ghost.keys;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -16,9 +18,9 @@ import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.util.Log;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class GhostIme extends InputMethodService
@@ -31,6 +33,7 @@ public class GhostIme extends InputMethodService
     private LinearLayout panel;
     private LinearLayout panelList;
     private ClipStore store;
+    private Suggestions sugg;
     private ClipboardManager cm;
 
     private final Layouts.Layout en = Layouts.english();
@@ -40,6 +43,8 @@ public class GhostIme extends InputMethodService
 
     private boolean arabic;
     private boolean dark;
+    private String word = "";
+    private long lastSpace;
 
     @Override
     public void onCreate() {
@@ -53,6 +58,7 @@ public class GhostIme extends InputMethodService
             }
         });
         store = new ClipStore(this);
+        sugg = new Suggestions(this);
         cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
     }
 
@@ -73,9 +79,16 @@ public class GhostIme extends InputMethodService
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         try {
-            dark = (getResources().getConfiguration().uiMode
+            boolean systemDark = (getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            if (kv != null) kv.setDark(dark);
+            int mode = Prefs.theme(this);
+            dark = mode == Prefs.THEME_DARK || (mode == Prefs.THEME_SYSTEM && systemDark);
+            if (kv != null) {
+                kv.applyPrefs();
+                kv.setDark(dark);
+                kv.setSuggestions(null);
+            }
+            word = "";
             hidePanel();
             if (cm != null) {
                 cm.removePrimaryClipChangedListener(this);
@@ -84,19 +97,6 @@ public class GhostIme extends InputMethodService
             }
         } catch (Throwable e) {
             Log.w(TAG, "start view failed", e);
-        }
-    }
-
-    private void captureCurrentClip() {
-        try {
-            ClipData clip = cm.getPrimaryClip();
-            if (clip == null || clip.getItemCount() == 0) return;
-            ClipData.Item item = clip.getItemAt(0);
-            CharSequence t = item.getText();
-            if (t == null) t = item.getHtmlText();
-            if (t == null && item.getUri() != null) t = item.getUri().toString();
-            if (t != null) store.add(t.toString());
-        } catch (Throwable ignored) {
         }
     }
 
@@ -117,17 +117,30 @@ public class GhostIme extends InputMethodService
             if (cm == null) return;
             ClipData clip = cm.getPrimaryClip();
             if (clip == null || clip.getItemCount() == 0) return;
-            ClipData.Item item = clip.getItemAt(0);
-            CharSequence t = item.getText();
-            if (t == null) t = item.getHtmlText();
-            if (t == null && item.getUri() != null) t = item.getUri().toString();
+            CharSequence t = clipText(clip);
             if (t != null) store.add(t.toString());
         } catch (Throwable e) {
             Log.w(TAG, "clipboard read failed", e);
         }
     }
 
-    private long lastSpace;
+    private CharSequence clipText(ClipData clip) {
+        ClipData.Item item = clip.getItemAt(0);
+        CharSequence t = item.getText();
+        if (t == null) t = item.getHtmlText();
+        if (t == null && item.getUri() != null) t = item.getUri().toString();
+        return t;
+    }
+
+    private void captureCurrentClip() {
+        try {
+            ClipData clip = cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            CharSequence t = clipText(clip);
+            if (t != null) store.add(t.toString());
+        } catch (Throwable ignored) {
+        }
+    }
 
     @Override
     public void onText(String s) {
@@ -140,15 +153,48 @@ public class GhostIme extends InputMethodService
                     ic.deleteSurroundingText(1, 0);
                     ic.commitText(". ", 1);
                     lastSpace = 0;
+                    word = "";
+                    updateSuggestions();
                     return;
                 }
                 lastSpace = now;
+                if (word.length() > 1) sugg.learn(word);
+                word = "";
+            } else if (s.length() == 1 && Character.isLetter(s.charAt(0))) {
+                lastSpace = 0;
+                word = word + s;
             } else {
                 lastSpace = 0;
+                word = "";
             }
             ic.commitText(s, 1);
+            updateSuggestions();
         } catch (Throwable e) {
             Log.w(TAG, "commit failed", e);
+        }
+    }
+
+    private void updateSuggestions() {
+        if (kv == null) return;
+        if (word.isEmpty()) {
+            kv.setSuggestions(null);
+        } else {
+            kv.setSuggestions(sugg.query(word, 3));
+        }
+    }
+
+    @Override
+    public void onSuggestion(String w) {
+        try {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic == null) return;
+            if (word.length() > 0) ic.deleteSurroundingText(word.length(), 0);
+            ic.commitText(w + " ", 1);
+            sugg.learn(w);
+            word = "";
+            updateSuggestions();
+        } catch (Throwable e) {
+            Log.w(TAG, "suggestion failed", e);
         }
     }
 
@@ -167,15 +213,23 @@ public class GhostIme extends InputMethodService
             case Layouts.A_BACKSPACE:
                 if (ic != null) {
                     CharSequence sel = ic.getSelectedText(0);
-                    if (sel != null && sel.length() > 0) ic.commitText("", 1);
-                    else ic.deleteSurroundingText(1, 0);
+                    if (sel != null && sel.length() > 0) {
+                        ic.commitText("", 1);
+                    } else {
+                        ic.deleteSurroundingText(1, 0);
+                    }
                 }
+                if (word.length() > 0) word = word.substring(0, word.length() - 1);
+                updateSuggestions();
                 break;
             case Layouts.A_ENTER:
                 if (ic != null) {
                     ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
                     ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
                 }
+                if (word.length() > 1) sugg.learn(word);
+                word = "";
+                updateSuggestions();
                 break;
             case Layouts.A_SYM:
                 if (kv != null) kv.setLayout(sym);
@@ -194,25 +248,10 @@ public class GhostIme extends InputMethodService
     @Override
     public void onLanguageSwitch(int direction) {
         arabic = !arabic;
-        if (kv != null) kv.setLayout(arabic ? ar : en);
-    }
-
-    @Override
-    public void onClipButton() {
-        try {
-            togglePanel();
-        } catch (Throwable e) {
-            Log.w(TAG, "panel failed", e);
-        }
-    }
-
-    private void togglePanel() {
-        if (panel == null) buildPanel();
-        if (panel.getVisibility() == View.VISIBLE) {
-            hidePanel();
-        } else {
-            refreshPanel();
-            panel.setVisibility(View.VISIBLE);
+        word = "";
+        if (kv != null) {
+            kv.setLayout(arabic ? ar : en);
+            kv.setSuggestions(null);
         }
     }
 
@@ -221,41 +260,132 @@ public class GhostIme extends InputMethodService
         requestHideSelf(0);
     }
 
+    private static final int PANEL_CLIPS = 1;
+    private static final int PANEL_EMOJI = 2;
+    private int panelKind;
+
+    private static final String EMOJIS =
+            "\uD83D\uDE00 \uD83D\uDE03 \uD83D\uDE04 \uD83D\uDE01 \uD83D\uDE06 \uD83D\uDE05 \uD83D\uDE02 \uD83E\uDD23 "
+          + "\uD83D\uDE0A \uD83D\uDE07 \uD83D\uDE42 \uD83D\uDE43 \uD83D\uDE09 \uD83D\uDE0C \uD83D\uDE0D \uD83E\uDD70 "
+          + "\uD83D\uDE18 \uD83D\uDE17 \uD83D\uDE19 \uD83D\uDE1A \uD83D\uDE0B \uD83D\uDE1B \uD83D\uDE1D \uD83D\uDE1C "
+          + "\uD83E\uDD2A \uD83E\uDD28 \uD83E\uDDD0 \uD83E\uDD13 \uD83D\uDE0E \uD83E\uDD73 \uD83D\uDE0F \uD83D\uDE12 "
+          + "\uD83D\uDE1E \uD83D\uDE14 \uD83D\uDE1F \uD83D\uDE15 \uD83D\uDE41 \uD83D\uDE23 \uD83D\uDE16 \uD83D\uDE2B "
+          + "\uD83D\uDE29 \uD83E\uDD7A \uD83D\uDE22 \uD83D\uDE2D \uD83D\uDE24 \uD83D\uDE20 \uD83D\uDE21 \uD83E\uDD2C "
+          + "\uD83E\uDD2F \uD83D\uDE33 \uD83E\uDD75 \uD83E\uDD76 \uD83D\uDE31 \uD83D\uDE28 \uD83D\uDE30 \uD83D\uDE25 "
+          + "\uD83D\uDE13 \uD83E\uDD17 \uD83E\uDD14 \uD83E\uDD2D \uD83E\uDD2B \uD83E\uDD25 \uD83D\uDE36 \uD83D\uDE10 "
+          + "\uD83D\uDE11 \uD83D\uDE2C \uD83D\uDE44 \uD83D\uDE2F \uD83D\uDE26 \uD83D\uDE27 \uD83D\uDE2E \uD83D\uDE32 "
+          + "\uD83E\uDD71 \uD83D\uDE34 \uD83E\uDD24 \uD83D\uDE2A \uD83D\uDE35 \uD83E\uDD10 \uD83E\uDD74 \uD83E\uDD22 "
+          + "\uD83E\uDD2E \uD83E\uDD27 \uD83D\uDE37 \uD83E\uDD12 \uD83E\uDD15 \uD83E\uDD11 \uD83E\uDD20 \uD83D\uDE08 "
+          + "\uD83D\uDC7F \uD83D\uDC7B \uD83D\uDC80 \uD83D\uDC7D \uD83E\uDD16 \uD83D\uDCA9 "
+          + "\uD83D\uDC4D \uD83D\uDC4E \uD83D\uDC4C \u270C\uFE0F \uD83E\uDD1E \uD83E\uDD1F \uD83E\uDD18 \uD83E\uDD19 "
+          + "\uD83D\uDC48 \uD83D\uDC49 \uD83D\uDC46 \uD83D\uDC47 \u261D\uFE0F \u270B \uD83E\uDD1A \uD83D\uDD96 "
+          + "\uD83D\uDC4B \uD83E\uDD1D \uD83D\uDE4F \uD83D\uDCAA \uD83E\uDD1B \uD83D\uDC4F \uD83D\uDC50 "
+          + "\u2764\uFE0F \uD83E\uDDE1 \uD83D\uDC9B \uD83D\uDC9A \uD83D\uDC99 \uD83D\uDC9C \uD83D\uDDA4 \uD83E\uDD0D "
+          + "\uD83D\uDC94 \u2763\uFE0F \uD83D\uDC95 \uD83D\uDC9E \uD83D\uDC93 \uD83D\uDC97 \uD83D\uDC96 \uD83D\uDC98 "
+          + "\uD83D\uDD25 \u2728 \u2B50 \uD83C\uDF1F \uD83D\uDCAB \u26A1 \uD83D\uDCA5 \uD83D\uDCA6 "
+          + "\uD83C\uDF89 \uD83C\uDF8A \uD83C\uDF88 \uD83C\uDF81 \uD83C\uDFC6 \uD83E\uDD47 \uD83C\uDFAF \u2705 "
+          + "\u274C \u26A0\uFE0F \u2753 \u2757 \uD83D\uDCAF \uD83D\uDC4C "
+          + "\uD83C\uDF39 \uD83C\uDF38 \uD83C\uDF3A \uD83C\uDF3B \uD83C\uDF37 \uD83C\uDF31 \uD83C\uDF32 \uD83C\uDF33 "
+          + "\uD83C\uDF34 \uD83C\uDF35 \uD83C\uDF40 \uD83C\uDF41 \uD83C\uDF42 "
+          + "\uD83D\uDC36 \uD83D\uDC31 \uD83D\uDC2D \uD83D\uDC39 \uD83D\uDC30 \uD83E\uDD8A \uD83D\uDC3B \uD83D\uDC3C "
+          + "\uD83D\uDC28 \uD83D\uDC2F \uD83E\uDD81 \uD83D\uDC2E \uD83D\uDC37 \uD83D\uDC38 \uD83D\uDC35 \uD83D\uDC14 "
+          + "\uD83D\uDC27 \uD83D\uDC26 \uD83E\uDD85 \uD83E\uDD8B \uD83D\uDC1D \uD83D\uDC22 \uD83D\uDC0D \uD83D\uDC19 "
+          + "\uD83E\uDD80 \uD83D\uDC2C \uD83D\uDC33 "
+          + "\uD83C\uDF4E \uD83C\uDF4A \uD83C\uDF4B \uD83C\uDF4C \uD83C\uDF49 \uD83C\uDF47 \uD83C\uDF53 \uD83C\uDF52 "
+          + "\uD83C\uDF51 \uD83C\uDF4D \uD83E\uDD5D \uD83C\uDF45 \uD83E\uDD51 \uD83C\uDF5E \uD83E\uDDC0 \uD83C\uDF57 "
+          + "\uD83C\uDF54 \uD83C\uDF5F \uD83C\uDF55 \uD83C\uDF2D \uD83C\uDF7F \uD83C\uDF69 \uD83C\uDF6A \uD83C\uDF82 "
+          + "\uD83C\uDF70 \uD83C\uDF6B \uD83C\uDF6C \uD83C\uDF6D \u2615 \uD83C\uDF75 \uD83C\uDF7A \uD83C\uDF77 "
+          + "\u26BD \uD83C\uDFC0 \uD83C\uDFC8 \u26BE \uD83C\uDFBE \uD83C\uDFD0 \uD83C\uDFB1 \uD83C\uDFD3 "
+          + "\uD83C\uDFB8 \uD83C\uDFB9 \uD83C\uDFBA \uD83C\uDFBB \uD83E\uDD41 \uD83C\uDFA4 \uD83C\uDFA7 "
+          + "\uD83D\uDCF1 \uD83D\uDCBB \u2328\uFE0F \uD83D\uDDA5 \uD83D\uDCF7 \uD83D\uDCF9 \uD83C\uDFA5 \uD83D\uDCFA "
+          + "\u23F0 \u231A \uD83D\uDCA1 \uD83D\uDD0B \uD83D\uDD0C \uD83D\uDCB0 \uD83D\uDCB3 \uD83D\uDCE6 "
+          + "\uD83D\uDCEB \uD83D\uDCEC \uD83D\uDCDD \uD83D\uDCD6 \uD83D\uDCDA \u270F\uFE0F \uD83D\uDCCC \uD83D\uDCCE "
+          + "\uD83D\uDD12 \uD83D\uDD11 \uD83D\uDD28 \uD83D\uDD27 \uD83D\uDD17 \uD83D\uDCCA \uD83D\uDCC8 \uD83D\uDCC9 "
+          + "\uD83D\uDCC5 \uD83D\uDE97 \uD83D\uDE95 \uD83D\uDE8C \uD83D\uDE93 \uD83D\uDE91 \uD83D\uDE92 \uD83D\uDEB2 "
+          + "\uD83D\uDEF5 \uD83C\uDFCD \u2708\uFE0F \uD83D\uDE80 \uD83D\uDEF8 \uD83D\uDE81 \u26F5 \uD83D\uDEA4 "
+          + "\uD83C\uDFE0 \uD83C\uDFE1 \uD83C\uDFE2 \uD83C\uDFE5 \uD83C\uDFE6 \uD83C\uDFE8 \uD83C\uDFEB \uD83D\uDD4C";
+
+    @Override
+    public void onClipButton() {
+        try {
+            togglePanel(PANEL_CLIPS);
+        } catch (Throwable e) {
+            Log.w(TAG, "panel failed", e);
+        }
+    }
+
+    @Override
+    public void onEmojiButton() {
+        try {
+            togglePanel(PANEL_EMOJI);
+        } catch (Throwable e) {
+            Log.w(TAG, "emoji panel failed", e);
+        }
+    }
+
+    private void togglePanel(int kind) {
+        if (panel != null && panel.getVisibility() == View.VISIBLE && panelKind == kind) {
+            hidePanel();
+            return;
+        }
+        buildPanel(kind);
+        panelKind = kind;
+        panel.setVisibility(View.VISIBLE);
+    }
+
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
 
-    private void buildPanel() {
+    private void buildPanel(int kind) {
+        if (panel != null && panel.getParent() != null) {
+            ((ViewGroup) panel.getParent()).removeView(panel);
+        }
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(dark ? 0xFF121116 : 0xFFEFEDF4);
-        panel.setPadding(dp(10), dp(8), dp(10), dp(8));
+        panel.setPadding(dp(10), dp(6), dp(10), dp(6));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText("Clipboard");
+        title.setText(kind == PANEL_EMOJI ? "Emoji" : "Clipboard");
         title.setTextSize(15);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
         head.addView(title, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView clear = new TextView(this);
-        clear.setText("Clear all");
-        clear.setTextSize(13);
-        clear.setPadding(dp(10), dp(6), dp(10), dp(6));
-        clear.setTextColor(dark ? 0xFFB9A8FF : 0xFF6750A4);
-        clear.setOnClickListener(new View.OnClickListener() {
+        TextView settings = new TextView(this);
+        settings.setText("Settings");
+        settings.setTextSize(13);
+        settings.setPadding(dp(10), dp(6), dp(10), dp(6));
+        settings.setTextColor(dark ? 0xFFB9A8FF : 0xFF6750A4);
+        settings.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                store.clear();
-                refreshPanel();
+                openSettings();
             }
         });
-        head.addView(clear);
+        head.addView(settings);
+
+        if (kind == PANEL_CLIPS) {
+            TextView clear = new TextView(this);
+            clear.setText("Clear");
+            clear.setTextSize(13);
+            clear.setPadding(dp(10), dp(6), dp(10), dp(6));
+            clear.setTextColor(dark ? 0xFFB9A8FF : 0xFF6750A4);
+            clear.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    store.clear();
+                    refreshClips();
+                }
+            });
+            head.addView(clear);
+        }
 
         panel.addView(head, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -270,9 +400,12 @@ public class GhostIme extends InputMethodService
         int ph = kv != null && kv.getHeight() > 0 ? kv.getHeight() : dp(270);
         root.addView(panel, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ph));
+
+        if (kind == PANEL_EMOJI) refreshEmoji();
+        else refreshClips();
     }
 
-    private void refreshPanel() {
+    private void refreshClips() {
         if (panelList == null) return;
         panelList.removeAllViews();
         List<String> items = store.list();
@@ -292,10 +425,10 @@ public class GhostIme extends InputMethodService
             row.setMaxLines(3);
             row.setPadding(dp(14), dp(10), dp(14), dp(10));
             row.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(12));
-            bg.setColor(dark ? 0xFF24232A : 0xFFFFFFFF);
-            row.setBackground(bg);
+            GradientDrawable bgd = new GradientDrawable();
+            bgd.setCornerRadius(dp(12));
+            bgd.setColor(dark ? 0xFF24232A : 0xFFFFFFFF);
+            row.setBackground(bgd);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(6);
@@ -311,7 +444,7 @@ public class GhostIme extends InputMethodService
                 @Override
                 public boolean onLongClick(View v) {
                     store.remove(s);
-                    refreshPanel();
+                    refreshClips();
                     return true;
                 }
             });
@@ -319,7 +452,48 @@ public class GhostIme extends InputMethodService
         }
     }
 
+    private void refreshEmoji() {
+        if (panelList == null) return;
+        panelList.removeAllViews();
+        String[] all = EMOJIS.split(" ");
+        LinearLayout row = null;
+        int col = 0;
+        for (final String e : all) {
+            if (e.isEmpty()) continue;
+            if (col == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                panelList.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            TextView cell = new TextView(this);
+            cell.setText(e);
+            cell.setTextSize(24);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(0, dp(7), 0, dp(7));
+            cell.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onText(e);
+                }
+            });
+            row.addView(cell, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            col = (col + 1) % 8;
+        }
+    }
+
     private void hidePanel() {
         if (panel != null) panel.setVisibility(View.GONE);
+    }
+
+    private void openSettings() {
+        try {
+            Intent i = new Intent(this, SettingsActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable e) {
+            Log.w(TAG, "settings failed", e);
+        }
     }
 }
