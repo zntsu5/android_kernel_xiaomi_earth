@@ -74,7 +74,7 @@ public class KeyboardView extends View {
         super(c);
         density = getResources().getDisplayMetrics().density;
         gap = 4 * density;
-        side = 5 * density;
+        side = 4 * density;
         bottomPad = 8 * density;
         stripH = 40 * density;
         keyH = Prefs.keyHeightDp(c) * density;
@@ -159,17 +159,14 @@ public class KeyboardView extends View {
             suggRects.add(new RectF(suggLeft + i * sw, 0, suggLeft + (i + 1) * sw, stripH));
         }
 
+        float unit = usable / Math.max(1, layout.units);
         for (List<Layouts.Key> row : layout.rows) {
-            float total = 0;
-            for (Layouts.Key k : row) total += k.weight;
-            if (total <= 0) total = 1;
             float x = side;
             for (Layouts.Key k : row) {
-                float cell = usable * (k.weight / total);
-                float kw = Math.max(1, cell - gap);
-                rects.add(new RectF(x, top, x + kw, top + keyH));
+                float kw = k.span * unit;
+                rects.add(new RectF(x, top, x + Math.max(1, kw - gap), top + keyH));
                 keys.add(k);
-                x += cell;
+                x += kw;
             }
             top += keyH + gap;
         }
@@ -195,6 +192,12 @@ public class KeyboardView extends View {
     private void drawStrip(Canvas c) {
         for (int i = 0; i < suggestions.size() && i < 3; i++) {
             RectF r = suggRects.get(i);
+            RectF chip = new RectF(r.left + 3 * density, r.top + 6 * density,
+                    r.right - 3 * density, r.bottom - 6 * density);
+            keyPaint.setColor(color(0xFF1C1B22, 0xFFE4E1EC));
+            float chipRad = chip.height() * 0.34f;
+            c.drawRoundRect(chip, chipRad, chipRad, keyPaint);
+
             text.setColor(color(0xFFEFEAF7, 0xFF1B1A20));
             text.setTextSize(15 * density);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));

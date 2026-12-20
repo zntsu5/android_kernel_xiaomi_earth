@@ -1,7 +1,9 @@
 package com.ghost.keys;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Layouts {
 
@@ -21,7 +23,7 @@ public class Layouts {
     public static class Key {
         public String label;
         public String output;
-        public float weight = 1f;
+        public float span = 20f;
         public int style = T_NORMAL;
         public int action = A_NONE;
 
@@ -30,9 +32,9 @@ public class Layouts {
             this.output = output;
         }
 
-        public Key(String label, float weight, int style, int action) {
+        public Key(String label, float span, int style, int action) {
             this.label = label;
-            this.weight = weight;
+            this.span = span;
             this.style = style;
             this.action = action;
         }
@@ -42,19 +44,14 @@ public class Layouts {
         public String id;
         public String name;
         public boolean rtl;
+        public int units;
         public List<List<Key>> rows = new ArrayList<>();
 
-        Layout(String id, String name, boolean rtl) {
+        Layout(String id, String name, boolean rtl, int units) {
             this.id = id;
             this.name = name;
             this.rtl = rtl;
-        }
-
-        Layout row(String... letters) {
-            List<Key> row = new ArrayList<>();
-            for (String l : letters) row.add(new Key(l, l));
-            rows.add(row);
-            return this;
+            this.units = units;
         }
 
         Layout row(List<Key> row) {
@@ -63,98 +60,101 @@ public class Layouts {
         }
     }
 
-    private static Key sp(float w, int style, int action, String label) {
-        return new Key(label, w, style, action);
+    private static Key sp(float span, int style, int action, String label) {
+        return new Key(label, span, style, action);
     }
 
-    private static List<Key> letters(String s) {
+    private static List<Key> letters(String s, float span) {
         List<Key> row = new ArrayList<>();
         for (char c : s.toCharArray()) row.add(new Key(String.valueOf(c), String.valueOf(c)));
+        for (Key k : row) k.span = span;
         return row;
     }
 
     public static Layout english() {
-        Layout l = new Layout("en", "English", false);
-        l.row(letters("1234567890"));
-        l.row(letters("qwertyuiop"));
+        Layout l = new Layout("en", "English", false, 200);
+        l.row(letters("1234567890", 20));
+        l.row(letters("qwertyuiop", 20));
         List<Key> r3 = new ArrayList<>();
-        r3.add(sp(0.5f, T_NORMAL, A_NONE, ""));
-        r3.addAll(letters("asdfghjkl"));
-        r3.add(sp(0.5f, T_NORMAL, A_NONE, ""));
+        r3.add(sp(10, T_NORMAL, A_NONE, ""));
+        r3.addAll(letters("asdfghjkl", 20));
+        r3.add(sp(10, T_NORMAL, A_NONE, ""));
         l.row(r3);
         List<Key> r4 = new ArrayList<>();
-        r4.add(sp(1.4f, T_SPECIAL, A_SHIFT, ""));
-        r4.addAll(letters("zxcvbnm"));
-        r4.add(sp(1.4f, T_SPECIAL, A_BACKSPACE, ""));
+        r4.add(sp(30, T_SPECIAL, A_SHIFT, ""));
+        r4.addAll(letters("zxcvbnm", 20));
+        r4.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r4);
         List<Key> r5 = new ArrayList<>();
-        r5.add(sp(1.2f, T_SPECIAL, A_SYM, "?123"));
-        r5.add(sp(1.0f, T_SPECIAL, A_SYM2, "@?"));
+        r5.add(sp(30, T_SPECIAL, A_SYM, "?123"));
+        r5.add(sp(20, T_SPECIAL, A_SYM2, "@?"));
         r5.add(new Key(",", ","));
-        r5.add(sp(3.0f, T_SPACE, A_NONE, ""));
+        r5.add(sp(80, T_SPACE, A_NONE, ""));
         r5.add(new Key(".", "."));
-        r5.add(sp(1.4f, T_ACCENT, A_ENTER, ""));
+        r5.add(sp(30, T_ACCENT, A_ENTER, ""));
         l.row(r5);
         return l;
     }
 
     public static Layout arabic() {
-        Layout l = new Layout("ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", true);
-        l.row(letters("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660"));
-        l.row(letters("\u0636\u0635\u062B\u0642\u0641\u063A\u0639\u0647\u062E\u062D\u062C"));
-        l.row(letters("\u0634\u0633\u064A\u0628\u0644\u0627\u062A\u0646\u0645\u0643\u0637"));
-        l.row(letters("\u0630\u062F\u0626\u0621\u0624\u0631\u0649\u0629\u0648\u0632\u0638"));
+        Layout l = new Layout("ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", true, 220);
+        List<Key> nums = letters("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660", 20);
+        nums.add(sp(20, T_NORMAL, A_NONE, ""));
+        l.row(nums);
+        l.row(letters("\u0636\u0635\u062B\u0642\u0641\u063A\u0639\u0647\u062E\u062D\u062C", 20));
+        l.row(letters("\u0634\u0633\u064A\u0628\u0644\u0627\u062A\u0646\u0645\u0643\u0637", 20));
+        l.row(letters("\u0630\u062F\u0626\u0621\u0624\u0631\u0649\u0629\u0648\u0632\u0638", 20));
         List<Key> r5 = new ArrayList<>();
-        r5.add(sp(1.2f, T_SPECIAL, A_SHIFT, ""));
-        r5.add(sp(1.2f, T_SPECIAL, A_SYM, "?123"));
-        r5.add(sp(1.0f, T_SPECIAL, A_SYM2, "@?"));
+        r5.add(sp(30, T_SPECIAL, A_SHIFT, ""));
+        r5.add(sp(30, T_SPECIAL, A_SYM, "?123"));
+        r5.add(sp(20, T_SPECIAL, A_SYM2, "@?"));
         r5.add(new Key("\u060C", "\u060C"));
-        r5.add(sp(2.6f, T_SPACE, A_NONE, ""));
+        r5.add(sp(60, T_SPACE, A_NONE, ""));
         r5.add(new Key(".", "."));
-        r5.add(sp(1.4f, T_ACCENT, A_ENTER, ""));
+        r5.add(sp(40, T_ACCENT, A_ENTER, ""));
         l.row(r5);
         return l;
     }
 
     public static Layout symbols() {
-        Layout l = new Layout("sym", "?123", false);
-        l.row(letters("1234567890"));
-        l.row(letters("@#$%&*-+()"));
+        Layout l = new Layout("sym", "?123", false, 200);
+        l.row(letters("1234567890", 20));
+        l.row(letters("@#$%&*-+()", 20));
         List<Key> r3 = new ArrayList<>();
-        r3.add(sp(1.5f, T_SPECIAL, A_ALPHA, "ABC"));
-        r3.addAll(letters("\"'/:;!?"));
-        r3.add(sp(1.5f, T_SPECIAL, A_BACKSPACE, "\u232B"));
+        r3.add(sp(30, T_SPECIAL, A_ALPHA, "ABC"));
+        r3.addAll(letters("\"'/:;!?", 20));
+        r3.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r3);
         List<Key> r4 = new ArrayList<>();
-        r4.add(sp(1.5f, T_SPECIAL, A_SYM2, "=\\<"));
+        r4.add(sp(30, T_SPECIAL, A_SYM2, "=\\<"));
         r4.add(new Key(",", ","));
-        r4.add(sp(4.5f, T_SPACE, A_NONE, ""));
+        r4.add(sp(90, T_SPACE, A_NONE, ""));
         r4.add(new Key(".", "."));
-        r4.add(sp(1.5f, T_ACCENT, A_ENTER, "\u23CE"));
+        r4.add(sp(40, T_ACCENT, A_ENTER, ""));
         l.row(r4);
         return l;
     }
 
     public static Layout symbols2() {
-        Layout l = new Layout("sym2", "=\\<", false);
-        l.row(letters("~`|^<>{}\u00B0"));
-        l.row(letters("\u00A3\u00A2\u20AC\u00A5\u221A\u03C0\u00F7\u00D7\u00B6\u2206"));
+        Layout l = new Layout("sym2", "=\\<", false, 200);
+        l.row(letters("~`|^<>{}\u00B0\u00A7", 20));
+        l.row(letters("\u00A3\u00A2\u20AC\u00A5\u221A\u03C0\u00F7\u00D7\u00B6\u2206", 20));
         List<Key> r3 = new ArrayList<>();
-        r3.add(sp(1.5f, T_SPECIAL, A_ALPHA, "ABC"));
-        r3.addAll(letters("\\\u00A9\u00AE\u2122\u2713[]"));
-        r3.add(sp(1.5f, T_SPECIAL, A_BACKSPACE, "\u232B"));
+        r3.add(sp(30, T_SPECIAL, A_ALPHA, "ABC"));
+        r3.addAll(letters("\\\u00A9\u00AE\u2122\u2713[]", 20));
+        r3.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r3);
         List<Key> r4 = new ArrayList<>();
-        r4.add(sp(1.5f, T_SPECIAL, A_SYM, "?123"));
+        r4.add(sp(30, T_SPECIAL, A_SYM, "?123"));
         r4.add(new Key(",", ","));
-        r4.add(sp(4.5f, T_SPACE, A_NONE, ""));
+        r4.add(sp(90, T_SPACE, A_NONE, ""));
         r4.add(new Key(".", "."));
-        r4.add(sp(1.5f, T_ACCENT, A_ENTER, "\u23CE"));
+        r4.add(sp(40, T_ACCENT, A_ENTER, ""));
         l.row(r4);
         return l;
     }
 
-    public static final java.util.Map<String, String[]> ALT = new java.util.HashMap<String, String[]>();
+    public static final Map<String, String[]> ALT = new HashMap<String, String[]>();
 
     static {
         ALT.put("a", new String[]{"\u00E1", "\u00E0", "\u00E2", "\u00E4", "\u00E5", "\u00E3"});
@@ -171,19 +171,6 @@ public class Layouts {
         ALT.put("u", new String[]{"\u00FA", "\u00F9", "\u00FB", "\u00FC"});
         ALT.put("y", new String[]{"\u00FD", "\u00FF"});
         ALT.put("z", new String[]{"\u017A", "\u017E"});
-        ALT.put("\u0627", new String[]{"\u0623", "\u0625", "\u0622"});
-        ALT.put("\u064A", new String[]{"\u0626"});
-        ALT.put("\u0648", new String[]{"\u0624"});
-        ALT.put("\u0647", new String[]{"\u0629"});
-        ALT.put("\u0644", new String[]{"\u0644\u0627"});
-        ALT.put("\u0649", new String[]{"\u064A"});
-        ALT.put(".", new String[]{"\u2026"});
-        ALT.put(",", new String[]{"\u060C"});
-        ALT.put("?", new String[]{"\u061F"});
-        ALT.put("!", new String[]{"\u00A1"});
-    }
-
-    static {
         ALT.put("1", new String[]{"!"});
         ALT.put("2", new String[]{"@"});
         ALT.put("3", new String[]{"#"});
@@ -204,7 +191,16 @@ public class Layouts {
         ALT.put("\u0668", new String[]{"*"});
         ALT.put("\u0669", new String[]{"("});
         ALT.put("\u0660", new String[]{")"});
+        ALT.put("\u0627", new String[]{"\u0623", "\u0625", "\u0622"});
+        ALT.put("\u064A", new String[]{"\u0626"});
+        ALT.put("\u0648", new String[]{"\u0624"});
+        ALT.put("\u0647", new String[]{"\u0629"});
+        ALT.put("\u0644", new String[]{"\u0644\u0627"});
         ALT.put("\u0649", new String[]{"\u064A"});
+        ALT.put(".", new String[]{"\u2026"});
+        ALT.put(",", new String[]{"\u060C"});
+        ALT.put("?", new String[]{"\u061F"});
+        ALT.put("!", new String[]{"\u00A1"});
     }
 
     public static String[] alts(String label) {
