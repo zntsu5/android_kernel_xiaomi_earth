@@ -86,7 +86,6 @@ public class KeyboardView extends View {
     private final RectF emojiBtn = new RectF();
     private final RectF settingsBtn = new RectF();
     private final RectF editBtn = new RectF();
-    private final RectF calcBtn = new RectF();
 
     public KeyboardView(Context c) {
         super(c);
@@ -174,12 +173,14 @@ public class KeyboardView extends View {
         float top = stripH + gap;
         float usable = Math.max(1, w - 2 * side);
 
-        hideBtn.set(w - side - iconW, (stripH - iconW) / 2f, w - side, (stripH + iconW) / 2f);
-        clipBtn.set(hideBtn.left - iconW, hideBtn.top, hideBtn.left, hideBtn.bottom);
-        emojiBtn.set(clipBtn.left - iconW, hideBtn.top, clipBtn.left, hideBtn.bottom);
-        settingsBtn.set(emojiBtn.left - iconW, hideBtn.top, emojiBtn.left, hideBtn.bottom);
-        editBtn.set(settingsBtn.left - iconW, hideBtn.top, settingsBtn.left, hideBtn.bottom);
-        calcBtn.set(editBtn.left - iconW, hideBtn.top, editBtn.left, hideBtn.bottom);
+        float badge = 34 * density;
+        float slot = Math.max(iconW, (w - badge - side) / 5f);
+        float iy = (stripH - iconW) / 2f;
+        settingsBtn.set(badge + slot * 0 + (slot - iconW) / 2f, iy, badge + slot * 0 + (slot + iconW) / 2f, iy + iconW);
+        editBtn.set(badge + slot * 1 + (slot - iconW) / 2f, iy, badge + slot * 1 + (slot + iconW) / 2f, iy + iconW);
+        emojiBtn.set(badge + slot * 2 + (slot - iconW) / 2f, iy, badge + slot * 2 + (slot + iconW) / 2f, iy + iconW);
+        clipBtn.set(badge + slot * 3 + (slot - iconW) / 2f, iy, badge + slot * 3 + (slot + iconW) / 2f, iy + iconW);
+        hideBtn.set(badge + slot * 4 + (slot - iconW) / 2f, iy, badge + slot * 4 + (slot + iconW) / 2f, iy + iconW);
 
         viewWidth = w;
         layoutSuggestions();
@@ -313,18 +314,7 @@ public class KeyboardView extends View {
         c.drawLine(qx - s * 0.75f, qy + s * 0.75f, qx + s * 0.7f, qy - s * 0.7f, icon);
         c.drawLine(qx - s * 0.75f, qy + s * 0.75f, qx - s * 0.2f, qy + s * 0.9f, icon);
 
-        float ax = calcBtn.centerX();
-        float ay = calcBtn.centerY();
-        RectF calcBody = new RectF(ax - s * 0.85f, ay - s, ax + s * 0.85f, ay + s);
-        c.drawRoundRect(calcBody, 2 * density, 2 * density, icon);
-        float dx = s * 0.45f;
-        float dy = s * 0.45f;
-        c.drawPoint(ax - dx, ay - dy, icon);
-        c.drawPoint(ax, ay - dy, icon);
-        c.drawPoint(ax + dx, ay - dy, icon);
-        c.drawPoint(ax - dx, ay + dy * 0.6f, icon);
-        c.drawPoint(ax, ay + dy * 0.6f, icon);
-        c.drawPoint(ax + dx, ay + dy * 0.6f, icon);
+
     }
 
     private void drawKey(Canvas c, int i) {
@@ -458,8 +448,7 @@ public class KeyboardView extends View {
                             if (listener != null) listener.onSettingsButton();
                         } else if (editBtn.contains(x, y)) {
                             if (listener != null) listener.onEditButton();
-                        } else if (calcBtn.contains(x, y)) {
-                            if (listener != null) listener.onCalcButton();
+
                         } else {
                             for (int i = 0; i < suggRects.size() && i < suggestions.size(); i++) {
                                 if (suggRects.get(i).contains(x, y)) {
@@ -486,13 +475,21 @@ public class KeyboardView extends View {
                             startRepeat();
                         }
                         final String[] alts = Layouts.alts(k.label);
-                        if (alts != null && alts.length > 0) {
+                        if ((alts != null && alts.length > 0) || k.action == Layouts.A_HAR) {
                             longPressRunnable = new Runnable() {
                                 @Override
                                 public void run() {
                                     if (pressed >= 0 && !moved) {
-                                        showPopup(pressed, alts);
-                                        popupShown = true;
+                                        if (keys.get(pressed).action == Layouts.A_HAR) {
+                                            pressed = -1;
+                                            invalidate();
+                                            if (listener != null) listener.onCalcButton();
+                                            return;
+                                        }
+                                        if (alts != null && alts.length > 0) {
+                                            showPopup(pressed, alts);
+                                            popupShown = true;
+                                        }
                                     }
                                 }
                             };
