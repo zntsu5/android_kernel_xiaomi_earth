@@ -32,6 +32,7 @@ public class KeyboardView extends View {
         void onLanguageSwitch(int direction);
         void onClipButton();
         void onEmojiButton();
+        void onSettingsButton();
         void onHideButton();
         void onSuggestion(String word);
     }
@@ -67,6 +68,7 @@ public class KeyboardView extends View {
     private final RectF clipBtn = new RectF();
     private final RectF hideBtn = new RectF();
     private final RectF emojiBtn = new RectF();
+    private final RectF settingsBtn = new RectF();
 
     public KeyboardView(Context c) {
         super(c);
@@ -126,6 +128,10 @@ public class KeyboardView extends View {
     protected void onMeasure(int widthSpec, int heightSpec) {
         int w = MeasureSpec.getSize(widthSpec);
         int rows = layout == null ? 4 : layout.rows.size();
+        float pref = Prefs.keyHeightDp(getContext()) * density;
+        float maxKey = (getResources().getDisplayMetrics().heightPixels * 0.42f
+                - stripH - (rows + 1) * gap - bottomPad) / rows;
+        keyH = Math.max(30 * density, Math.min(pref, maxKey));
         int h = (int) (stripH + gap + rows * keyH + rows * gap + bottomPad);
         setMeasuredDimension(w, h);
         buildRects(w);
@@ -144,9 +150,10 @@ public class KeyboardView extends View {
         hideBtn.set(w - side - iconW, (stripH - iconW) / 2f, w - side, (stripH + iconW) / 2f);
         clipBtn.set(hideBtn.left - iconW, hideBtn.top, hideBtn.left, hideBtn.bottom);
         emojiBtn.set(clipBtn.left - iconW, hideBtn.top, clipBtn.left, hideBtn.bottom);
+        settingsBtn.set(emojiBtn.left - iconW, hideBtn.top, emojiBtn.left, hideBtn.bottom);
 
         float suggLeft = side + 4 * density;
-        float suggRight = emojiBtn.left - 4 * density;
+        float suggRight = settingsBtn.left - 4 * density;
         float sw = Math.max(1, (suggRight - suggLeft) / 3f);
         for (int i = 0; i < 3; i++) {
             suggRects.add(new RectF(suggLeft + i * sw, 0, suggLeft + (i + 1) * sw, stripH));
@@ -224,6 +231,19 @@ public class KeyboardView extends View {
         float hy = hideBtn.centerY();
         c.drawLine(hx - 6 * density, hy - 2 * density, hx, hy + 4 * density, icon);
         c.drawLine(hx + 6 * density, hy - 2 * density, hx, hy + 4 * density, icon);
+
+        float gx = settingsBtn.centerX();
+        float gy = settingsBtn.centerY();
+        float gs = s * 0.6f;
+        c.drawCircle(gx, gy, gs, icon);
+        c.drawCircle(gx, gy, gs * 0.4f, icon);
+        for (int i = 0; i < 6; i++) {
+            double a = i * Math.PI / 3.0;
+            float c1 = (float) Math.cos(a);
+            float s1 = (float) Math.sin(a);
+            c.drawLine(gx + c1 * gs, gy + s1 * gs,
+                    gx + c1 * gs * 1.65f, gy + s1 * gs * 1.65f, icon);
+        }
     }
 
     private void drawKey(Canvas c, int i) {
@@ -339,6 +359,8 @@ public class KeyboardView extends View {
                             if (listener != null) listener.onClipButton();
                         } else if (emojiBtn.contains(x, y)) {
                             if (listener != null) listener.onEmojiButton();
+                        } else if (settingsBtn.contains(x, y)) {
+                            if (listener != null) listener.onSettingsButton();
                         } else {
                             for (int i = 0; i < suggRects.size() && i < suggestions.size(); i++) {
                                 if (suggRects.get(i).contains(x, y)) {

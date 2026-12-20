@@ -323,6 +323,11 @@ public class GhostIme extends InputMethodService
         }
     }
 
+    @Override
+    public void onSettingsButton() {
+        openSettings();
+    }
+
     private void togglePanel(int kind) {
         if (panel != null && panel.getVisibility() == View.VISIBLE && panelKind == kind) {
             hidePanel();

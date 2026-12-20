@@ -75,45 +75,44 @@ public class Layouts {
 
     public static Layout english() {
         Layout l = new Layout("en", "English", false);
+        l.row(letters("1234567890"));
         l.row(letters("qwertyuiop"));
-        List<Key> r2 = new ArrayList<>();
-        r2.add(sp(0.5f, T_NORMAL, A_NONE, ""));
-        r2.addAll(letters("asdfghjkl"));
-        r2.add(sp(0.5f, T_NORMAL, A_NONE, ""));
-        l.row(r2);
         List<Key> r3 = new ArrayList<>();
-        r3.add(sp(1.5f, T_SPECIAL, A_SHIFT, "\u21E7"));
-        r3.addAll(letters("zxcvbnm"));
-        r3.add(sp(1.5f, T_SPECIAL, A_BACKSPACE, "\u232B"));
+        r3.add(sp(0.5f, T_NORMAL, A_NONE, ""));
+        r3.addAll(letters("asdfghjkl"));
+        r3.add(sp(0.5f, T_NORMAL, A_NONE, ""));
         l.row(r3);
         List<Key> r4 = new ArrayList<>();
-        r4.add(sp(1.5f, T_SPECIAL, A_SYM, "?123"));
-        r4.add(new Key(",", ","));
-        r4.add(sp(4.5f, T_SPACE, A_NONE, ""));
-        r4.add(new Key(".", "."));
-        r4.add(sp(1.5f, T_ACCENT, A_ENTER, "\u23CE"));
+        r4.add(sp(1.4f, T_SPECIAL, A_SHIFT, ""));
+        r4.addAll(letters("zxcvbnm"));
+        r4.add(sp(1.4f, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r4);
+        List<Key> r5 = new ArrayList<>();
+        r5.add(sp(1.2f, T_SPECIAL, A_SYM, "?123"));
+        r5.add(sp(1.0f, T_SPECIAL, A_SYM2, "@?"));
+        r5.add(new Key(",", ","));
+        r5.add(sp(3.0f, T_SPACE, A_NONE, ""));
+        r5.add(new Key(".", "."));
+        r5.add(sp(1.4f, T_ACCENT, A_ENTER, ""));
+        l.row(r5);
         return l;
     }
 
     public static Layout arabic() {
         Layout l = new Layout("ar", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", true);
+        l.row(letters("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660"));
         l.row(letters("\u0636\u0635\u062B\u0642\u0641\u063A\u0639\u0647\u062E\u062D\u062C"));
         l.row(letters("\u0634\u0633\u064A\u0628\u0644\u0627\u062A\u0646\u0645\u0643\u0637"));
-        List<Key> r3 = new ArrayList<>();
-        for (String c : new String[]{"\u0630", "\u062F", "\u0626", "\u0621", "\u0624",
-                "\u0631", "\u0644\u0627", "\u0649", "\u0629", "\u0648", "\u0632"}) {
-            r3.add(new Key(c, c));
-        }
-        l.row(r3);
-        List<Key> r4 = new ArrayList<>();
-        r4.add(sp(1.3f, T_SPECIAL, A_SHIFT, ""));
-        r4.add(sp(1.3f, T_SPECIAL, A_SYM, "?123"));
-        r4.add(new Key("\u060C", "\u060C"));
-        r4.add(sp(3.4f, T_SPACE, A_NONE, ""));
-        r4.add(new Key(".", "."));
-        r4.add(sp(1.5f, T_ACCENT, A_ENTER, ""));
-        l.row(r4);
+        l.row(letters("\u0630\u062F\u0626\u0621\u0624\u0631\u0649\u0629\u0648\u0632\u0638"));
+        List<Key> r5 = new ArrayList<>();
+        r5.add(sp(1.2f, T_SPECIAL, A_SHIFT, ""));
+        r5.add(sp(1.2f, T_SPECIAL, A_SYM, "?123"));
+        r5.add(sp(1.0f, T_SPECIAL, A_SYM2, "@?"));
+        r5.add(new Key("\u060C", "\u060C"));
+        r5.add(sp(2.6f, T_SPACE, A_NONE, ""));
+        r5.add(new Key(".", "."));
+        r5.add(sp(1.4f, T_ACCENT, A_ENTER, ""));
+        l.row(r5);
         return l;
     }
 
@@ -182,6 +181,30 @@ public class Layouts {
         ALT.put(",", new String[]{"\u060C"});
         ALT.put("?", new String[]{"\u061F"});
         ALT.put("!", new String[]{"\u00A1"});
+    }
+
+    static {
+        ALT.put("1", new String[]{"!"});
+        ALT.put("2", new String[]{"@"});
+        ALT.put("3", new String[]{"#"});
+        ALT.put("4", new String[]{"$"});
+        ALT.put("5", new String[]{"%"});
+        ALT.put("6", new String[]{"^"});
+        ALT.put("7", new String[]{"&"});
+        ALT.put("8", new String[]{"*"});
+        ALT.put("9", new String[]{"("});
+        ALT.put("0", new String[]{")"});
+        ALT.put("\u0661", new String[]{"!"});
+        ALT.put("\u0662", new String[]{"@"});
+        ALT.put("\u0663", new String[]{"#"});
+        ALT.put("\u0664", new String[]{"$"});
+        ALT.put("\u0665", new String[]{"%"});
+        ALT.put("\u0666", new String[]{"^"});
+        ALT.put("\u0667", new String[]{"&"});
+        ALT.put("\u0668", new String[]{"*"});
+        ALT.put("\u0669", new String[]{"("});
+        ALT.put("\u0660", new String[]{")"});
+        ALT.put("\u0649", new String[]{"\u064A"});
     }
 
     public static String[] alts(String label) {
