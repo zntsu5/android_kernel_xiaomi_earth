@@ -33,6 +33,7 @@ public class KeyboardView extends View {
         void onClipButton();
         void onEmojiButton();
         void onSettingsButton();
+        void onEditButton();
         void onHideButton();
         void onSuggestion(String word);
     }
@@ -61,6 +62,7 @@ public class KeyboardView extends View {
     private boolean swiped;
     private boolean moved;
     private boolean popupShown;
+    private int bubbleIndex = -1;
     private boolean popupVisible;
     private String[] popupAlts;
     private int popupIndex;
@@ -73,6 +75,7 @@ public class KeyboardView extends View {
     private final RectF hideBtn = new RectF();
     private final RectF emojiBtn = new RectF();
     private final RectF settingsBtn = new RectF();
+    private final RectF editBtn = new RectF();
 
     public KeyboardView(Context c) {
         super(c);
@@ -156,9 +159,10 @@ public class KeyboardView extends View {
         clipBtn.set(hideBtn.left - iconW, hideBtn.top, hideBtn.left, hideBtn.bottom);
         emojiBtn.set(clipBtn.left - iconW, hideBtn.top, clipBtn.left, hideBtn.bottom);
         settingsBtn.set(emojiBtn.left - iconW, hideBtn.top, emojiBtn.left, hideBtn.bottom);
+        editBtn.set(settingsBtn.left - iconW, hideBtn.top, settingsBtn.left, hideBtn.bottom);
 
         float suggLeft = side + 4 * density;
-        float suggRight = settingsBtn.left - 4 * density;
+        float suggRight = editBtn.left - 4 * density;
         float sw = Math.max(1, (suggRight - suggLeft) / 3f);
         for (int i = 0; i < 3; i++) {
             suggRects.add(new RectF(suggLeft + i * sw, 0, suggLeft + (i + 1) * sw, stripH));
@@ -189,6 +193,7 @@ public class KeyboardView extends View {
             if (layout == null) return;
             drawStrip(c);
             for (int i = 0; i < rects.size(); i++) drawKey(c, i);
+            if (bubbleIndex >= 0) drawBubble(c);
             if (popupVisible) drawPopup(c);
         } catch (Throwable t) {
             Log.e(TAG, "draw failed", t);
@@ -253,6 +258,11 @@ public class KeyboardView extends View {
             c.drawLine(gx + c1 * gs, gy + s1 * gs,
                     gx + c1 * gs * 1.65f, gy + s1 * gs * 1.65f, icon);
         }
+
+        float qx = editBtn.centerX();
+        float qy = editBtn.centerY();
+        c.drawLine(qx - s * 0.75f, qy + s * 0.75f, qx + s * 0.7f, qy - s * 0.7f, icon);
+        c.drawLine(qx - s * 0.75f, qy + s * 0.75f, qx - s * 0.2f, qy + s * 0.9f, icon);
     }
 
     private void drawKey(Canvas c, int i) {
@@ -384,6 +394,8 @@ public class KeyboardView extends View {
                             if (listener != null) listener.onEmojiButton();
                         } else if (settingsBtn.contains(x, y)) {
                             if (listener != null) listener.onSettingsButton();
+                        } else if (editBtn.contains(x, y)) {
+                            if (listener != null) listener.onEditButton();
                         } else {
                             for (int i = 0; i < suggRects.size() && i < suggestions.size(); i++) {
                                 if (suggRects.get(i).contains(x, y)) {
@@ -451,6 +463,7 @@ public class KeyboardView extends View {
                 case MotionEvent.ACTION_UP:
                     if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
+                    bubbleIndex = -1;
                     if (popupVisible) {
                         String alt = popupAlts[popupIndex];
                         popupVisible = false;
@@ -478,6 +491,7 @@ public class KeyboardView extends View {
                     if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
                     popupVisible = false;
+                    bubbleIndex = -1;
                     pressed = -1;
                     popupShown = false;
                     invalidate();
@@ -513,6 +527,25 @@ public class KeyboardView extends View {
         } catch (Throwable t) {
             Log.w(TAG, "popup failed", t);
         }
+    }
+
+    private void drawBubble(Canvas c) {
+        if (bubbleIndex < 0 || bubbleIndex >= rects.size()) return;
+        RectF r = rects.get(bubbleIndex);
+        String label = keys.get(bubbleIndex).label;
+        float h = keyH * 1.1f;
+        float w = Math.max(r.width() * 1.3f, 44 * density);
+        float left = r.centerX() - w / 2f;
+        left = Math.max(2 * density, Math.min(left, getWidth() - w - 2 * density));
+        float top = r.top - h - 6 * density;
+        if (top < 0) top = r.bottom + 6 * density;
+        RectF box = new RectF(left, top, left + w, top + h);
+        keyPaint.setColor(color(0xFF2B2A33, 0xFFFFFFFF));
+        c.drawRoundRect(box, 12 * density, 12 * density, keyPaint);
+        text.setColor(accent);
+        text.setTextSize(Math.min(h * 0.55f, w * 0.55f));
+        float cy = box.centerY() - (text.descent() + text.ascent()) / 2f;
+        c.drawText(label, box.centerX(), cy, text);
     }
 
     private void drawPopup(Canvas c) {

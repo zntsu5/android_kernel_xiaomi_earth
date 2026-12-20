@@ -1,18 +1,36 @@
 # GhostKeys
 
-Small IME with the three things the stock keyboards would not do together:
+An input method with the things the stock keyboards would not do together:
 swipe on the spacebar for the language, no language switch key, and a
 clipboard history that never expires.
 
-- QWERTY and a full 33 key Arabic layout, symbols on two pages
-- horizontal spacebar swipe switches language
-- clipboard history in SharedPreferences, 500 entries, tap to paste,
-  long press to delete
-- emoji panel, about 260 emoji
-- word suggestions from a built in dictionary plus words the user types
-- long press a letter for accents and hamza forms
-- dark and light themes, accent colour, keyboard height, haptics
-- no dependencies, about 33 KB
+## Typing
+- QWERTY and a full Arabic layout on a fixed column grid, so keys of the
+  same size really are the same size in every row
+- numbers row on top, symbols on two pages, Arabic harakat page
+- long press a key for its neighbour: hamza forms under alef, hamza on ya
+  and alef maqsura under ya, hamza on waw under waw, ta marbuta under ha,
+  lam alef under lam, shifted symbols under the digits
+- a small hint in the corner of every key that hides something
+- the pressed key is magnified in a bubble above the finger
+- double space types a full stop
+
+## Words
+- suggestions from a built in dictionary plus the words you type
+- quick phrases: type a short word, press space, the long text appears
+
+## Clipboard
+- every clip is stored, five hundred of them, never expires
+- tap to paste, long press to delete, clear all from the header
+
+## Panels
+- emoji, about 260 of them, with a recent row
+- edit panel: copy, cut, paste, select all, undo, cursor left and right
+
+## Look
+- dark, light or follow system, five accent colours
+- keyboard height, haptics, click sound, key magnification, auto capital
+- no dependencies, about 41 KB
 
 ## Build
 
@@ -32,5 +50,4 @@ signing key, keep it so updates install over the previous version.
 then Settings -> System -> Languages & input -> On-screen keyboard -> manage
 keyboards -> enable GhostKeys, and pick it as the current keyboard.
 
-Settings for height, theme, accent and haptics are behind the Settings link
-in the clipboard or emoji panel.
+Everything else lives behind the gear in the strip above the keys.

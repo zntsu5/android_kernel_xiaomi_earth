@@ -1,12 +1,14 @@
 package com.ghost.keys;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -15,11 +17,17 @@ import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.util.Map;
+
 public class SettingsActivity extends Activity {
 
     private static final int[] ACCENTS = {
             0xFF8B7CF6, 0xFF4C8DFF, 0xFF3ECF8E, 0xFFFF8A3D, 0xFFE5484D
     };
+
+    private LinearLayout root;
+    private LinearLayout phraseList;
+    private Phrases phrases;
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -28,10 +36,11 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        phrases = new Phrases(this);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xFF121116);
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(24), dp(20), dp(32));
         scroll.addView(root);
@@ -43,12 +52,10 @@ public class SettingsActivity extends Activity {
         root.addView(title);
 
         root.addView(label("Keyboard height"));
-
         final TextView heightValue = new TextView(this);
         heightValue.setTextSize(13);
         heightValue.setTextColor(0xFF9E97AE);
         root.addView(heightValue);
-
         SeekBar height = new SeekBar(this);
         height.setMax(30);
         height.setProgress(Prefs.keyHeightDp(this) - 34);
@@ -72,10 +79,9 @@ public class SettingsActivity extends Activity {
         root.addView(height);
 
         root.addView(label("Theme"));
-
         RadioGroup themes = new RadioGroup(this);
         themes.setOrientation(RadioGroup.VERTICAL);
-        final String[] names = {"Follow system", "Always dark", "Always light"};
+        String[] names = {"Follow system", "Always dark", "Always light"};
         int[] values = {Prefs.THEME_SYSTEM, Prefs.THEME_DARK, Prefs.THEME_LIGHT};
         int current = Prefs.theme(this);
         for (int i = 0; i < names.length; i++) {
@@ -96,7 +102,6 @@ public class SettingsActivity extends Activity {
         root.addView(themes);
 
         root.addView(label("Accent colour"));
-
         LinearLayout colors = new LinearLayout(this);
         colors.setOrientation(LinearLayout.HORIZONTAL);
         for (final int c : ACCENTS) {
@@ -118,28 +123,107 @@ public class SettingsActivity extends Activity {
         }
         root.addView(colors);
 
-        root.addView(label("Haptics"));
+        root.addView(label("Feedback"));
+        root.addView(toggle("Vibrate on key press", "haptics", Prefs.haptics(this)));
+        root.addView(toggle("Click sound", "sound", Prefs.sound(this)));
+        root.addView(toggle("Magnify the key while pressing", "bubble", Prefs.bubble(this)));
+        root.addView(toggle("Capitalise after a full stop", "autocap", Prefs.autoCap(this)));
 
-        Switch haptics = new Switch(this);
-        haptics.setChecked(Prefs.haptics(this));
-        haptics.setText("Vibrate on key press");
-        haptics.setTextColor(0xFFEFEAF7);
-        haptics.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
-                Prefs.set(SettingsActivity.this, "haptics", checked);
-            }
-        });
-        root.addView(haptics);
-
+        root.addView(label("Quick phrases"));
         TextView hint = new TextView(this);
-        hint.setText("Changes apply the next time the keyboard opens.");
+        hint.setText("Type the short word, press space, and the long text appears.");
         hint.setTextSize(13);
         hint.setTextColor(0xFF8F88A0);
-        hint.setPadding(0, dp(24), 0, 0);
         root.addView(hint);
 
+        phraseList = new LinearLayout(this);
+        phraseList.setOrientation(LinearLayout.VERTICAL);
+        phraseList.setPadding(0, dp(8), 0, dp(8));
+        root.addView(phraseList);
+
+        final EditText key = new EditText(this);
+        key.setHint("short word");
+        key.setTextColor(0xFFEFEAF7);
+        key.setHintTextColor(0xFF7F7890);
+        key.setInputType(InputType.TYPE_CLASS_TEXT);
+        root.addView(key);
+
+        final EditText value = new EditText(this);
+        value.setHint("the text it becomes");
+        value.setTextColor(0xFFEFEAF7);
+        value.setHintTextColor(0xFF7F7890);
+        value.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        root.addView(value);
+
+        Button add = new Button(this);
+        add.setText("Add phrase");
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                phrases.put(key.getText().toString(), value.getText().toString());
+                key.setText("");
+                value.setText("");
+                refreshPhrases();
+            }
+        });
+        root.addView(add);
+
+        refreshPhrases();
         setContentView(scroll);
+    }
+
+    private void refreshPhrases() {
+        if (phraseList == null) return;
+        phraseList.removeAllViews();
+        Map<String, String> all = phrases.all();
+        if (all.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No phrases yet");
+            empty.setTextSize(13);
+            empty.setTextColor(0xFF7F7890);
+            phraseList.addView(empty);
+            return;
+        }
+        for (Map.Entry<String, String> e : all.entrySet()) {
+            final String k = e.getKey();
+            TextView row = new TextView(this);
+            row.setText(k + "  \u2192  " + e.getValue());
+            row.setTextSize(14);
+            row.setTextColor(0xFFEFEAF7);
+            row.setPadding(dp(14), dp(10), dp(14), dp(10));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(12));
+            bg.setColor(0xFF24232A);
+            row.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(6);
+            row.setLayoutParams(lp);
+            row.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    phrases.remove(k);
+                    refreshPhrases();
+                    return true;
+                }
+            });
+            phraseList.addView(row);
+        }
+    }
+
+    private Switch toggle(String text, final String key, boolean value) {
+        Switch s = new Switch(this);
+        s.setText(text);
+        s.setTextSize(15);
+        s.setTextColor(0xFFEFEAF7);
+        s.setChecked(value);
+        s.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
+                Prefs.set(SettingsActivity.this, key, checked);
+            }
+        });
+        return s;
     }
 
     private TextView label(String s) {

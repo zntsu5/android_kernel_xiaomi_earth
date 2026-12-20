@@ -5,6 +5,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.media.AudioManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
@@ -33,6 +34,8 @@ public class GhostIme extends InputMethodService
     private LinearLayout panel;
     private LinearLayout panelList;
     private ClipStore store;
+    private Phrases phrases;
+    private AudioManager am;
     private Suggestions sugg;
     private ClipboardManager cm;
 
@@ -40,6 +43,7 @@ public class GhostIme extends InputMethodService
     private final Layouts.Layout ar = Layouts.arabic();
     private final Layouts.Layout sym = Layouts.symbols();
     private final Layouts.Layout sym2 = Layouts.symbols2();
+    private final Layouts.Layout har = Layouts.harakat();
 
     private boolean arabic;
     private boolean dark;
@@ -58,6 +62,8 @@ public class GhostIme extends InputMethodService
             }
         });
         store = new ClipStore(this);
+        phrases = new Phrases(this);
+        am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         sugg = new Suggestions(this);
         cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
     }
@@ -147,6 +153,7 @@ public class GhostIme extends InputMethodService
         try {
             InputConnection ic = getCurrentInputConnection();
             if (ic == null) return;
+            click();
             if (" ".equals(s)) {
                 long now = android.os.SystemClock.uptimeMillis();
                 if (now - lastSpace < 400) {
@@ -158,10 +165,21 @@ public class GhostIme extends InputMethodService
                     return;
                 }
                 lastSpace = now;
-                if (word.length() > 1) sugg.learn(word);
+                if (word.length() > 0) {
+                    String ph = phrases.expand(word);
+                    if (ph != null) {
+                        ic.deleteSurroundingText(word.length(), 0);
+                        ic.commitText(ph.endsWith(" ") ? ph : ph + " ", 1);
+                        word = "";
+                        updateSuggestions();
+                        return;
+                    }
+                    if (word.length() > 1) sugg.learn(word);
+                }
                 word = "";
             } else if (s.length() == 1 && Character.isLetter(s.charAt(0))) {
                 lastSpace = 0;
+                if (!arabic && Prefs.autoCap(this)) s = autoCap(ic, s);
                 word = word + s;
             } else {
                 lastSpace = 0;
@@ -171,6 +189,26 @@ public class GhostIme extends InputMethodService
             updateSuggestions();
         } catch (Throwable e) {
             Log.w(TAG, "commit failed", e);
+        }
+    }
+
+    private String autoCap(InputConnection ic, String s) {
+        try {
+            CharSequence before = ic.getTextBeforeCursor(3, 0);
+            String b = before == null ? "" : before.toString().trim();
+            if (b.isEmpty() || ".!?\n".indexOf(b.charAt(b.length() - 1)) >= 0) {
+                return s.toUpperCase();
+            }
+        } catch (Throwable ignored) {
+        }
+        return s;
+    }
+
+    private void click() {
+        if (am == null || !Prefs.sound(this)) return;
+        try {
+            am.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -240,6 +278,9 @@ public class GhostIme extends InputMethodService
             case Layouts.A_ALPHA:
                 if (kv != null) kv.setLayout(arabic ? ar : en);
                 break;
+            case Layouts.A_HAR:
+                if (kv != null) kv.setLayout(har);
+                break;
             default:
                 break;
         }
@@ -262,6 +303,8 @@ public class GhostIme extends InputMethodService
 
     private static final int PANEL_CLIPS = 1;
     private static final int PANEL_EMOJI = 2;
+    private static final int PANEL_EDIT = 3;
+    private static final String RECENT_KEY = "emoji_recent";
     private int panelKind;
 
     private static final String EMOJIS =
@@ -328,6 +371,15 @@ public class GhostIme extends InputMethodService
         openSettings();
     }
 
+    @Override
+    public void onEditButton() {
+        try {
+            togglePanel(PANEL_EDIT);
+        } catch (Throwable e) {
+            Log.w(TAG, "edit panel failed", e);
+        }
+    }
+
     private void togglePanel(int kind) {
         if (panel != null && panel.getVisibility() == View.VISIBLE && panelKind == kind) {
             hidePanel();
@@ -356,7 +408,7 @@ public class GhostIme extends InputMethodService
         head.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText(kind == PANEL_EMOJI ? "Emoji" : "Clipboard");
+        title.setText(kind == PANEL_EMOJI ? "Emoji" : kind == PANEL_EDIT ? "Edit" : "Clipboard");
         title.setTextSize(15);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
@@ -407,7 +459,102 @@ public class GhostIme extends InputMethodService
                 ViewGroup.LayoutParams.MATCH_PARENT, ph));
 
         if (kind == PANEL_EMOJI) refreshEmoji();
+        else if (kind == PANEL_EDIT) refreshEdit();
         else refreshClips();
+    }
+
+    private void refreshEdit() {
+        if (panelList == null) return;
+        panelList.removeAllViews();
+        String[] labels = {"Copy", "Cut", "Paste", "Select all", "Undo", "\u25C0", "\u25B6"};
+        LinearLayout row = null;
+        for (int i = 0; i < labels.length; i++) {
+            if (i % 4 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                panelList.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            final int what = i + 1;
+            TextView b = new TextView(this);
+            b.setText(labels[i]);
+            b.setTextSize(14);
+            b.setGravity(Gravity.CENTER);
+            b.setTextColor(dark ? 0xFFEFEAF7 : 0xFF1B1A20);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(12));
+            bg.setColor(dark ? 0xFF24232A : 0xFFFFFFFF);
+            b.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            b.setLayoutParams(lp);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    editAction(what);
+                }
+            });
+            row.addView(b);
+        }
+    }
+
+    private void editAction(int what) {
+        try {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic == null) return;
+            switch (what) {
+                case 1:
+                    ic.performContextMenuAction(android.R.id.copy);
+                    break;
+                case 2:
+                    ic.performContextMenuAction(android.R.id.cut);
+                    break;
+                case 3:
+                    ic.performContextMenuAction(android.R.id.paste);
+                    break;
+                case 4:
+                    ic.performContextMenuAction(android.R.id.selectAll);
+                    break;
+                case 5:
+                    ic.performContextMenuAction(android.R.id.undo);
+                    break;
+                case 6:
+                    arrow(ic, KeyEvent.KEYCODE_DPAD_LEFT);
+                    break;
+                case 7:
+                    arrow(ic, KeyEvent.KEYCODE_DPAD_RIGHT);
+                    break;
+                default:
+                    break;
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "edit action failed", e);
+        }
+    }
+
+    private void arrow(InputConnection ic, int code) {
+        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    private List<String> recents() {
+        List<String> out = new ArrayList<>();
+        String raw = Prefs.get(this).getString(RECENT_KEY, "");
+        for (String s : raw.split("\n")) if (!s.isEmpty()) out.add(s);
+        return out;
+    }
+
+    private void pushRecent(String e) {
+        List<String> r = recents();
+        r.remove(e);
+        r.add(0, e);
+        while (r.size() > 16) r.remove(r.size() - 1);
+        StringBuilder sb = new StringBuilder();
+        for (String s : r) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(s);
+        }
+        Prefs.get(this).edit().putString(RECENT_KEY, sb.toString()).apply();
     }
 
     private void refreshClips() {
@@ -460,6 +607,37 @@ public class GhostIme extends InputMethodService
     private void refreshEmoji() {
         if (panelList == null) return;
         panelList.removeAllViews();
+
+        List<String> recent = recents();
+        if (!recent.isEmpty()) {
+            TextView h = new TextView(this);
+            h.setText("Recent");
+            h.setTextSize(12);
+            h.setPadding(dp(4), dp(4), dp(4), dp(2));
+            h.setTextColor(dark ? 0xFF8F88A0 : 0xFF6E6880);
+            panelList.addView(h);
+            LinearLayout rr = new LinearLayout(this);
+            rr.setOrientation(LinearLayout.HORIZONTAL);
+            panelList.addView(rr, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            for (final String e : recent) {
+                TextView cell = new TextView(this);
+                cell.setText(e);
+                cell.setTextSize(24);
+                cell.setGravity(Gravity.CENTER);
+                cell.setPadding(0, dp(7), 0, dp(7));
+                cell.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        pushRecent(e);
+                        onText(e);
+                    }
+                });
+                rr.addView(cell, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+        }
+
         String[] all = EMOJIS.split(" ");
         LinearLayout row = null;
         int col = 0;
@@ -479,6 +657,7 @@ public class GhostIme extends InputMethodService
             cell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    pushRecent(e);
                     onText(e);
                 }
             });

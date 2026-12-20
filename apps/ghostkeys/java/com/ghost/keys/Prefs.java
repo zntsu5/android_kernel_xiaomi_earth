@@ -27,6 +27,18 @@ public class Prefs {
         return get(c).getBoolean("haptics", true);
     }
 
+    public static boolean sound(Context c) {
+        return get(c).getBoolean("sound", false);
+    }
+
+    public static boolean autoCap(Context c) {
+        return get(c).getBoolean("autocap", true);
+    }
+
+    public static boolean bubble(Context c) {
+        return get(c).getBoolean("bubble", true);
+    }
+
     public static int accent(Context c) {
         return get(c).getInt("accent", 0xFF8B7CF6);
     }

@@ -19,6 +19,7 @@ public class Layouts {
     public static final int A_SYM = 4;
     public static final int A_ALPHA = 5;
     public static final int A_SYM2 = 6;
+    public static final int A_HAR = 7;
 
     public static class Key {
         public String label;
@@ -109,13 +110,26 @@ public class Layouts {
         r4.add(sp(26, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r4);
         List<Key> r5 = new ArrayList<>();
-        r5.add(sp(22, T_SPECIAL, A_SYM2, "@?"));
+        r5.add(sp(22, T_SPECIAL, A_HAR, "\u0651"));
         r5.add(sp(30, T_SPECIAL, A_SYM, "?123"));
         r5.add(new Key("\u060C", "\u060C"));
         r5.add(sp(88, T_SPACE, A_NONE, ""));
         r5.add(new Key(".", "."));
         r5.add(sp(40, T_ACCENT, A_ENTER, ""));
         l.row(r5);
+        return l;
+    }
+
+    public static Layout harakat() {
+        Layout l = new Layout("har", "\u062A\u0634\u0643\u064A\u0644", true, 220);
+        l.row(letters("\u064E\u064F\u0650\u0651\u0652\u064B\u064C\u064D\u0653\u0670\u0640", 20));
+        List<Key> r2 = new ArrayList<>();
+        r2.add(sp(28, T_SPECIAL, A_ALPHA, "ABC"));
+        r2.add(new Key("\u060C", "\u060C"));
+        r2.add(sp(102, T_SPACE, A_NONE, ""));
+        r2.add(sp(30, T_SPECIAL, A_BACKSPACE, ""));
+        r2.add(sp(40, T_ACCENT, A_ENTER, ""));
+        l.row(r2);
         return l;
     }
 
