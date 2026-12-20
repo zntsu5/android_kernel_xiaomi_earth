@@ -104,9 +104,9 @@ public class Layouts {
         l.row(letters("\u0636\u0635\u062B\u0642\u0641\u063A\u0639\u0647\u062E\u062D\u062C", 20));
         l.row(letters("\u0634\u0633\u064A\u0628\u0644\u0627\u062A\u0646\u0645\u0643\u0637", 20));
         List<Key> r4 = new ArrayList<>();
-        r4.add(sp(22, T_SPECIAL, A_SHIFT, ""));
-        r4.addAll(letters("\u0630\u0626\u0621\u0624\u0631\u0649\u0629\u0648\u0632\u0638\u062F", 16));
-        r4.add(sp(22, T_SPECIAL, A_BACKSPACE, ""));
+        r4.add(sp(26, T_SPECIAL, A_SHIFT, ""));
+        r4.addAll(letters("\u0630\u0621\u0631\u0648\u0632\u0638\u062F", 24));
+        r4.add(sp(26, T_SPECIAL, A_BACKSPACE, ""));
         l.row(r4);
         List<Key> r5 = new ArrayList<>();
         r5.add(sp(22, T_SPECIAL, A_SYM2, "@?"));
@@ -196,12 +196,8 @@ public class Layouts {
         ALT.put("\u0660", new String[]{")"});
         ALT.put("\u0627", new String[]{"\u0623", "\u0625", "\u0622"});
         ALT.put("\u064A", new String[]{"\u0626", "\u0649"});
-        ALT.put("\u0626", new String[]{"\u064A", "\u0649"});
-        ALT.put("\u0649", new String[]{"\u064A", "\u0626"});
         ALT.put("\u0648", new String[]{"\u0624"});
-        ALT.put("\u0624", new String[]{"\u0648"});
         ALT.put("\u0647", new String[]{"\u0629"});
-        ALT.put("\u0629", new String[]{"\u0647"});
         ALT.put("\u0644", new String[]{"\u0644\u0627"});
         ALT.put(".", new String[]{"\u2026"});
         ALT.put(",", new String[]{"\u060C"});
