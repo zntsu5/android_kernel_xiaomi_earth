@@ -287,6 +287,23 @@ public class GhostIme extends InputMethodService
     }
 
     @Override
+    public void onGlide(String path) {
+        try {
+            String w = sugg.glide(path);
+            if (w == null) return;
+            InputConnection ic = getCurrentInputConnection();
+            if (ic == null) return;
+            click();
+            ic.commitText(w + " ", 1);
+            sugg.learn(w);
+            word = "";
+            updateSuggestions();
+        } catch (Throwable e) {
+            Log.w(TAG, "glide failed", e);
+        }
+    }
+
+    @Override
     public void onLanguageSwitch(int direction) {
         arabic = !arabic;
         word = "";

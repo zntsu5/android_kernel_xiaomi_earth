@@ -108,6 +108,62 @@ public class Suggestions {
         }
     }
 
+    public String glide(String path) {
+        if (path == null || path.length() < 2) return null;
+        String p = path.toLowerCase();
+        String best = null;
+        int bestScore = 0;
+        for (String w : learned) {
+            int sc = glideScore(w, p) + 8;
+            if (sc > bestScore) {
+                bestScore = sc;
+                best = w;
+            }
+        }
+        for (String w : dict) {
+            int sc = glideScore(w, p);
+            if (sc > bestScore) {
+                bestScore = sc;
+                best = w;
+            }
+        }
+        return bestScore > 0 ? best : null;
+    }
+
+    private int glideScore(String word, String rawPath) {
+        if (word.length() < 2 || rawPath.length() < 2) return 0;
+        String w = fold(word);
+        String path = fold(rawPath);
+        if (w.charAt(0) != path.charAt(0)) return 0;
+        if (w.charAt(w.length() - 1) != path.charAt(path.length() - 1)) return 0;
+        boolean fingerWentThrough = isSubsequence(w, path);
+        boolean fingerSkipped = isSubsequence(path, w);
+        if (!fingerWentThrough && !fingerSkipped) return 0;
+        int diff = Math.abs(path.length() - w.length());
+        return 60 - diff * 3;
+    }
+
+    private static boolean isSubsequence(String small, String big) {
+        int i = 0;
+        for (int j = 0; j < big.length() && i < small.length(); j++) {
+            if (big.charAt(j) == small.charAt(i)) i++;
+        }
+        return i == small.length();
+    }
+
+    private static String fold(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = Character.toLowerCase(s.charAt(i));
+            if (c == '\u0623' || c == '\u0625' || c == '\u0622' || c == '\u0671') c = '\u0627';
+            else if (c == '\u0626' || c == '\u0649') c = '\u064A';
+            else if (c == '\u0624') c = '\u0648';
+            else if (c == '\u0629') c = '\u0647';
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
     public List<String> query(String prefix, int max) {
         List<String> out = new ArrayList<>();
         if (prefix == null || prefix.isEmpty()) return out;

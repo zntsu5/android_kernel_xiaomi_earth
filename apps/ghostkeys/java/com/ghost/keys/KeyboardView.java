@@ -34,6 +34,7 @@ public class KeyboardView extends View {
         void onEmojiButton();
         void onSettingsButton();
         void onEditButton();
+        void onGlide(String path);
         void onHideButton();
         void onSuggestion(String word);
     }
@@ -63,6 +64,11 @@ public class KeyboardView extends View {
     private boolean moved;
     private boolean popupShown;
     private int bubbleIndex = -1;
+    private boolean gliding;
+    private final StringBuilder glidePath = new StringBuilder();
+    private final List<Float> trailX = new ArrayList<>();
+    private final List<Float> trailY = new ArrayList<>();
+    private final Paint trail = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean popupVisible;
     private String[] popupAlts;
     private int popupIndex;
@@ -193,6 +199,7 @@ public class KeyboardView extends View {
             if (layout == null) return;
             drawStrip(c);
             for (int i = 0; i < rects.size(); i++) drawKey(c, i);
+            if (gliding) drawTrail(c);
             if (bubbleIndex >= 0) drawBubble(c);
             if (popupVisible) drawPopup(c);
         } catch (Throwable t) {
@@ -452,6 +459,24 @@ public class KeyboardView extends View {
                         moved = true;
                         if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     }
+                    int hit = hitTest(x, y);
+                    if (hit >= 0) {
+                        Layouts.Key hk = keys.get(hit);
+                        if (hk.style == Layouts.T_NORMAL && hk.label.length() == 1) {
+                            char ch = hk.label.charAt(0);
+                            if (glidePath.length() == 0
+                                    || glidePath.charAt(glidePath.length() - 1) != ch) {
+                                glidePath.append(ch);
+                                trailX.add(x);
+                                trailY.add(y);
+                                if (glidePath.length() >= 2) {
+                                    gliding = true;
+                                    bubbleIndex = -1;
+                                }
+                                invalidate();
+                            }
+                        }
+                    }
                     if (pressed >= 0 && keys.get(pressed).style == Layouts.T_SPACE && !swiped) {
                         if (Math.abs(x - downX) > 50 * density) {
                             swiped = true;
@@ -464,6 +489,17 @@ public class KeyboardView extends View {
                     if (longPressRunnable != null) handler.removeCallbacks(longPressRunnable);
                     stopRepeat();
                     bubbleIndex = -1;
+                    if (gliding) {
+                        gliding = false;
+                        String path = glidePath.toString();
+                        glidePath.setLength(0);
+                        trailX.clear();
+                        trailY.clear();
+                        pressed = -1;
+                        invalidate();
+                        if (path.length() >= 2 && listener != null) listener.onGlide(path);
+                        return true;
+                    }
                     if (popupVisible) {
                         String alt = popupAlts[popupIndex];
                         popupVisible = false;
@@ -527,6 +563,28 @@ public class KeyboardView extends View {
         } catch (Throwable t) {
             Log.w(TAG, "popup failed", t);
         }
+    }
+
+    private int hitTest(float x, float y) {
+        for (int i = 0; i < rects.size(); i++) {
+            if (rects.get(i).contains(x, y)) return i;
+        }
+        return -1;
+    }
+
+    private void drawTrail(Canvas c) {
+        if (trailX.size() < 2) return;
+        trail.setStyle(Paint.Style.STROKE);
+        trail.setStrokeWidth(5 * density);
+        trail.setStrokeCap(Paint.Cap.ROUND);
+        trail.setColor(accent);
+        trail.setAlpha(170);
+        for (int i = 1; i < trailX.size(); i++) {
+            c.drawLine(trailX.get(i - 1), trailY.get(i - 1), trailX.get(i), trailY.get(i), trail);
+        }
+        trail.setStyle(Paint.Style.FILL);
+        trail.setAlpha(230);
+        c.drawCircle(trailX.get(trailX.size() - 1), trailY.get(trailY.size() - 1), 7 * density, trail);
     }
 
     private void drawBubble(Canvas c) {

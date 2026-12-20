@@ -14,6 +14,8 @@ clipboard history that never expires.
 - a small hint in the corner of every key that hides something
 - the pressed key is magnified in a bubble above the finger
 - double space types a full stop
+- glide typing: slide over the letters of a word and lift, the trail is
+  drawn under the finger and the best match from the dictionary is written
 
 ## Words
 - suggestions from a built in dictionary plus the words you type
