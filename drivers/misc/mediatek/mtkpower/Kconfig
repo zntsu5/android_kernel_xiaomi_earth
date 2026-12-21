@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0
+config MTK_MTKPOWER
+	tristate "MediaTek mtkpower interface"
+	default n
+	help
+	  Exposes /dev/mtkpower for the vendor.mediatek.hardware.power HAL.
+	  The command set is provisional: commands the HAL sends that this
+	  driver does not know are counted and printed in /proc/mtkpower, so
+	  the ABI can be completed from a running vendor image.
+
+	  Say N unless your vendor image ships that HAL.
